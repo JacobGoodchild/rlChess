@@ -73,6 +73,36 @@ public sealed class MatchStats
         return (Math.Max(0, score - 1.96 * se), Math.Min(1, score + 1.96 * se));
     }
 
+    /// <summary>
+    /// How likely it is that P1 is really the stronger player, 0 to 1, from wins and losses
+    /// (draws don't tell them apart). The usual "likelihood of superiority" used to test engine versions.
+    /// </summary>
+    public double LikelihoodOfSuperiority => Wins + Losses == 0 ? 0.5 : Phi((Wins - Losses) / Math.Sqrt(Wins + Losses));
+
+    /// <summary>A plain-English verdict: who is better and how sure we can be.</summary>
+    public string Verdict(string p1, string p2)
+    {
+        if (Games < 10) return "Too early to tell: play at least 10 games.";
+        double los = LikelihoodOfSuperiority;
+        string Sure(double x) => x > 0.999 ? "over 99.9%" : $"{Math.Floor(x * 1000) / 10:0.#}%";
+        if (los >= 0.95) return $"{p1} is better ({Sure(los)} sure).";
+        if (los <= 0.05) return $"{p2} is better ({Sure(1 - los)} sure).";
+        if (Math.Abs(los - 0.5) < 0.1) return "Too close to call: they look about equal so far.";
+        return los > 0.5
+            ? $"{p1} might be better ({Sure(los)} sure): play more games to be certain."
+            : $"{p2} might be better ({Sure(1 - los)} sure): play more games to be certain.";
+    }
+
+    /// <summary>The standard normal distribution's cumulative probability.</summary>
+    public static double Phi(double x)
+    {
+        // Abramowitz & Stegun 7.1.26 for erf, accurate to ~1e-7.
+        double z = Math.Abs(x) / Math.Sqrt(2);
+        double t = 1 / (1 + 0.3275911 * z);
+        double erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.Exp(-z * z);
+        return x >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
+    }
+
     /// <summary>"+120 ± 45" style text, or a short explanation when there's no estimate.</summary>
     public string EloText()
     {

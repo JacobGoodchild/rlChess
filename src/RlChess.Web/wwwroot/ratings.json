@@ -1,40 +1,65 @@
 {
-  "anchor": "random",
-  "anchorRating": 400,
-  "updated": "2026-11-26",
-  "gamesPerPairing": 100,
+  "anchor": "stockfish:1320",
+  "anchorRating": 1320,
+  "updated": "2026-12-01",
+  "gamesPerPairing": 20,
+  "engineScale": true,
   "players": [
     {
-      "spec": "greedy",
-      "name": "Greedy",
-      "rating": 735,
-      "margin": 45,
-      "games": 300,
-      "score": 0.698
+      "spec": "stockfish:1320",
+      "name": "Stockfish (Elo 1320)",
+      "rating": 1320,
+      "margin": 0,
+      "games": 120,
+      "score": 0.983
+    },
+    {
+      "spec": "minimax:2",
+      "name": "Minimax (level 2)",
+      "rating": 944,
+      "margin": 96,
+      "games": 120,
+      "score": 0.733
+    },
+    {
+      "spec": "minimax-v1:2",
+      "name": "Minimax v1 (level 2)",
+      "rating": 939,
+      "margin": 96,
+      "games": 120,
+      "score": 0.729
     },
     {
       "spec": "greedy-v2",
       "name": "Greedy v2",
-      "rating": 727,
-      "margin": 45,
-      "games": 300,
-      "score": 0.685
+      "rating": 545,
+      "margin": 82,
+      "games": 120,
+      "score": 0.338
+    },
+    {
+      "spec": "greedy",
+      "name": "Greedy",
+      "rating": 537,
+      "margin": 82,
+      "games": 120,
+      "score": 0.329
     },
     {
       "spec": "greedy-v1",
       "name": "Greedy v1",
-      "rating": 585,
-      "margin": 43,
-      "games": 300,
-      "score": 0.448
+      "rating": 510,
+      "margin": 82,
+      "games": 120,
+      "score": 0.3
     },
     {
       "spec": "random",
       "name": "Random",
-      "rating": 400,
-      "margin": 0,
-      "games": 300,
-      "score": 0.168
+      "rating": 288,
+      "margin": 103,
+      "games": 120,
+      "score": 0.088
     }
   ]
 }

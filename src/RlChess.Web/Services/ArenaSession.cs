@@ -18,6 +18,9 @@ public sealed class ArenaBoard
     public bool Active { get; set; }
 }
 
+/// <summary>A bot's worst moves across reviewed Arena games.</summary>
+public sealed record MistakeReport(bool ForP1, string Bot, int GamesReviewed, List<BotMistake> Worst, Dictionary<MoveLabel, int> Counts, double Accuracy);
+
 /// <summary>A finished Arena game.</summary>
 public sealed record ArenaResult(int Number, ChessGame Game, bool P1White, string White, string Black);
 
@@ -63,6 +66,9 @@ public sealed class ArenaSession
         }
     }
 
+    /// <summary>"Where did it go wrong?": the last mistake report for this match (null = none yet).</summary>
+    public MistakeReport? Mistakes { get; set; }
+
     public List<ArenaBoard> Boards { get; } = new();
     public List<ArenaResult> Results { get; } = new();
     public MatchStats Stats { get; private set; } = new();
@@ -90,6 +96,7 @@ public sealed class ArenaSession
     public void Start()
     {
         Stop();
+        Mistakes = null;
         _runId++;
         _cts = new CancellationTokenSource();
         _resume = Completed();
@@ -244,7 +251,7 @@ public sealed class ArenaSession
     /// <summary>The player's move, or null if it went over the think-time limit.</summary>
     private async Task<Move?> ChooseMove(IPlayer player, Position position, CancellationToken token)
     {
-        var limit = ThinkLimit;
+        var limit = player is IKeepsOwnTime ? null : ThinkLimit; // Stockfish limits itself
         using var thinkCts = CancellationTokenSource.CreateLinkedTokenSource(token);
         var sw = Stopwatch.StartNew();
         Task<Move> task;

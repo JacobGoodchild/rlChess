@@ -2,7 +2,7 @@
 
 Read this first. It's the hand-over log between work sessions.
 
-## Status (end of session 5)
+## Status (end of session 6)
 
 ### Engine (`src/RlChess.Engine`)
 - 64-square board with pre-computed tables; pseudo-legal generation + legality filter with a
@@ -133,6 +133,28 @@ Read this first. It's the hand-over log between work sessions.
   (2 workers shared by all Stockfish players), Arena page shows `ArenaSession.StrengthEstimate`.
 - Tests: `StockfishTests.cs`; the real-engine test uses `[StockfishInstalledFact]` (skipped if not
   installed; CI doesn't install it). Sandbox: `apt-get install stockfish` works (Stockfish 16).
+
+### Session 6
+- Stockfish thinks with its own time management (`go wtime 5000 btime 5000 winc 50 binc 50`), hard
+  "stop" after `StockfishStrength.StopAfter` (1 s), instant when only one legal move. `--sf-time` = fixed time.
+- `IKeepsOwnTime` (Stockfish players): the website's think limit isn't applied to them. Bug fixed: in
+  the website Arena, waiting for a free pooled engine (or the download) counted as thinking, so
+  Stockfish lost on "think-time limit exceeded" after 1–3 moves.
+- Two-player games turn the board to the side to move after each move (`Home.AutoFlip`).
+- Verdict: `MatchStats.LikelihoodOfSuperiority` / `Verdict` (console + website Arena).
+- "Where did it go wrong?": `GameReviewer`/`GameReviewResult` moved to the engine (`GameReview.cs`),
+  `BotMistakes` (worst moves + summary). Console `--review N` (`StockfishAnalysis`, depth 12, MultiPV 2,
+  one process per thread). Website Arena `MistakesPanel` (reviews cached in `Analysis.Reviews`;
+  `ReviewRequest.Ply` opens the Play page at a move).
+- Realistic ratings: `ratings` anchors to Stockfish 1320 by default when installed (`--random-anchor`
+  for the fallback). Fallback `Ratings.RandomAnchor` is now 200 (was 400): measured on the Stockfish
+  scale Random came out 288 ± 103 (run of 1 Dec, 20 games per pairing, committed as ratings.json).
+  Every run appends to `wwwroot/ratings-history.json` (`RatingsHistory`); the first entry is the old
+  Random=400 run, kept but never charted with engine-scale runs.
+- Bots page (`/bots`): ratings table + history chart (categorical palette from the dataviz skill,
+  colour fixed per bot by registry order).
+- Share links: `Services/ShareLinks` (`?m=uci.uci…&fen=&w=&b=&ply=&r=&end=`), opened in
+  `Home.OnAfterRenderAsync`, address bar tidied afterwards; JS `shareLink` (share sheet on touch, else copy).
 
 ## Decisions / gotchas
 - Work straight on `main`; only push green builds.

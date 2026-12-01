@@ -1141,3 +1141,49 @@ svg .stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap:
 .gal-note { margin-left: 4px; font-size: 11.5px; color: var(--text-dim); cursor: help; }
 .strength-line { margin-top: 6px; cursor: help; }
 .strength-line .hint { font-size: 12px; }
+
+/* ------------------------------------------------------------------ arena: verdict and mistakes */
+
+.verdict { margin-top: 8px; font-size: 13.5px; color: var(--text-strong); cursor: help; }
+.mistakes-panel { padding: 12px 14px; }
+.mistake-summary { font-size: 13px; color: var(--text); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 8px; }
+.mistake-summary b { color: var(--text-strong); }
+.ms-count { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.mistake-list { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+.mistake-row {
+    display: grid; grid-template-columns: 36px 1fr 26px 44px auto; gap: 6px; align-items: center;
+    padding: 5px 4px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left;
+    font-size: 13px; cursor: pointer; font-variant-numeric: tabular-nums; color: var(--text-strong);
+}
+.mistake-row:hover { background: var(--panel-2); }
+.mistake-row .rn { color: var(--text-dim); }
+.mistake-row .loss { color: var(--loss); text-align: right; }
+.mistake-row .better { color: var(--text-dim); font-size: 12px; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ bots page */
+
+.bots-page { flex: 1; width: 100%; max-width: 900px; margin: 0 auto; padding: 4px 24px 24px; display: flex; flex-direction: column; gap: 12px; }
+.bots-table-panel, .bots-chart-panel, .how-panel { padding: 12px 16px; }
+.bots-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.bots-table th { text-align: left; font-weight: 500; font-size: 12px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .05em; padding: 4px 6px; }
+.bots-table td { padding: 6px; border-top: 1px solid var(--line); color: var(--text); }
+.bots-table .n { text-align: right; }
+.bots-table .strong { color: var(--text-strong); font-weight: 600; }
+.bots-table .up { color: var(--win); }
+.bots-table .down { color: var(--loss); }
+.bots-table tr.reference td { color: var(--text-dim); }
+.bots-table .sw { width: 14px; }
+.bots-table .sw i, .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--text); margin-bottom: 6px; }
+.legend .lg { display: inline-flex; align-items: center; gap: 6px; }
+.how-panel p { margin: 4px 0; font-size: 14px; color: var(--text); }
+.how-panel pre, .how-panel code { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--panel-2); border-radius: 4px; }
+.how-panel pre { padding: 8px 10px; overflow-x: auto; }
+.how-panel code { padding: 1px 4px; }
+@media (max-width: 640px) { .bots-page { padding: 0 10px 16px; } .pages a { padding: 6px 7px; } }
+@media (max-width: 640px) {
+    .bots-table { font-size: 13px; }
+    .bots-table td, .bots-table th { padding: 5px 3px; }
+    .bots-table th:nth-child(5), .bots-table td:nth-child(5) { display: none; } /* games column */
+    .bots-table .tag { display: none; }
+}

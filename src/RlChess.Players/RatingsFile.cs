@@ -16,7 +16,7 @@ public sealed class RatingsFile
     public double AnchorRating { get; init; } = Engine.Ratings.RandomAnchor;
     public DateTime Updated { get; init; } = DateTime.UtcNow;
     public int GamesPerPairing { get; init; }
-    /// <summary>True if anchored to calibrated Stockfish levels (engine-scale ratings), false if Random = 400.</summary>
+    /// <summary>True if anchored to calibrated Stockfish levels (engine-scale ratings), false if Random = 200.</summary>
     public bool EngineScale { get; init; }
     public List<Row> Players { get; init; } = new();
 

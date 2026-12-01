@@ -73,6 +73,7 @@
             </div>
             <div class="control-row" style="margin-top: 6px">
                 <button class="btn" @onclick="CopyFen">Copy FEN</button>
+                <button class="btn" disabled="@(Problem is not null)" @onclick="ShareLink" title="A link that opens this position">Share link</button>
             </div>
         </div>
     </aside>
@@ -296,6 +297,19 @@
     {
         State.Review = new ReviewRequest(new RlChess.Engine.Game(Fen), "White", "Black", "Position from the editor");
         Nav.NavigateTo("./");
+    }
+
+    private async Task ShareLink()
+    {
+        var url = ShareLinks.Build(Nav.BaseUri, new RlChess.Engine.Game(Fen), null, null, null);
+        if (Prefs.Module is null) return;
+        if (await Prefs.Module.InvokeAsync<string>("shareLink", url, "rlChess position") == "copied")
+        {
+            _flash = "Link copied";
+            StateHasChanged();
+            await Task.Delay(1600);
+            _flash = null;
+        }
     }
 
     private async Task CopyFen()

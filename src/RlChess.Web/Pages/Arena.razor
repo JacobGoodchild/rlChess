@@ -115,6 +115,10 @@
                     </div>
                     @if (est.OffTheScale) { <div class="note">* won or lost every game so far: the real rating may be further out.</div> }
                 }
+                @if (S.Stats.Games > 0)
+                {
+                    <div class="verdict" title="How likely one player really is stronger, from wins and losses so far (draws don't separate them).">@S.Stats.Verdict("P1", "P2")</div>
+                }
                 <div class="progress-line">
                     <span>@S.Results.Count of @S.Total games @(S.Finished ? "· finished" : S.Paused ? "· paused" : "")</span>
                     <span>@FormatElapsed(S.Elapsed)</span>
@@ -162,6 +166,11 @@
                     <button class="btn" disabled="@(S.Results.Count == 0)" @onclick="DownloadCsv" title="Every position, the move played and the final result: data for training an AI">Training data</button>
                 </div>
             </div>
+
+            @if (S.Results.Count > 0 && (S.Finished || S.Error is not null))
+            {
+                @MistakesPanel()
+            }
 
             <div class="panel chart-panel">
                 <div class="panel-title">P1's score so far</div>
@@ -262,6 +271,134 @@
     private int Rows => (S.Boards.Count + Columns - 1) / Math.Max(1, Columns);
     private bool SmoothMoves => S.Speed is "slow" or "normal";
     private double ProgressPct => S.Total == 0 ? 0 : 100.0 * S.Results.Count / S.Total;
+
+    // ------------------------------------------------------------------ "where did it go wrong?"
+    [Inject] private Analysis Analysis { get; set; } = default!;
+    private bool? _mistakesForP1;
+    private int _mistakeGames = 10;
+    private bool _reviewing;
+    private int _reviewGame, _reviewGames, _reviewPos, _reviewPositions;
+    private string? _reviewError;
+    private CancellationTokenSource? _reviewCts;
+
+    /// <summary>The side to review by default: one of your bots rather than Stockfish or Random.</summary>
+    private bool DefaultForP1 => !(IsYours(S.StartedP2) && !IsYours(S.StartedP1));
+    private static bool IsYours(BotChoice c) => c.Entry.Category is not (RlChess.Players.PlayerCategory.Reference or RlChess.Players.PlayerCategory.Random);
+    private bool ForP1 => _mistakesForP1 ?? DefaultForP1;
+
+    private RenderFragment MistakesPanel() => __builder =>
+    {
+        <div class="panel mistakes-panel">
+            <div class="panel-title">Where did it go wrong?</div>
+            @if (_reviewing)
+            {
+                <div class="review-progress">
+                    <span>Reviewing game @_reviewGame of @_reviewGames… (@_reviewPos / @_reviewPositions positions)</span>
+                    <button class="text-btn" @onclick="CancelMistakes">Cancel</button>
+                </div>
+                <div class="progress"><i style="width: @(_reviewGames == 0 ? 0 : 100 * (_reviewGame - 1) / _reviewGames)%"></i></div>
+            }
+            else if (S.Mistakes is { } m)
+            {
+                <div class="mistake-summary">
+                    <b>@m.Bot</b> · accuracy @m.Accuracy.ToString("0")% in @m.GamesReviewed game@(m.GamesReviewed == 1 ? "" : "s") ·
+                    @foreach (var l in new[] { MoveLabel.Blunder, MoveLabel.Mistake, MoveLabel.Miss, MoveLabel.Inaccuracy })
+                    {
+                        <span class="ms-count" title="@Badges.Meaning(l)"><span class="badge @Badges.Css(l)">@Badges.Glyph(l)</span> @m.Counts.GetValueOrDefault(l)</span>
+                    }
+                </div>
+                @if (m.Worst.Count == 0)
+                {
+                    <div class="note">No inaccuracies or worse. Impressive!</div>
+                }
+                <div class="mistake-list">
+                    @foreach (var x in m.Worst)
+                    {
+                        <button class="mistake-row" @onclick="() => OpenMistake(x)" title="Open this game at this move">
+                            <span class="rn">#@x.GameNumber</span>
+                            <span class="mv">@x.MoveText @x.Played</span>
+                            <span class="badge @Badges.Css(x.Label)">@Badges.Glyph(x.Label)</span>
+                            <span class="loss">−@x.Loss.ToString("0")%</span>
+                            <span class="better">@(x.Better is null ? "" : $"better {x.Better}")</span>
+                        </button>
+                    }
+                </div>
+                <button class="text-btn show-all" @onclick="() => S.Mistakes = null">Review again</button>
+            }
+            else
+            {
+                <div class="chips-row">
+                    <button class="chip small @(ForP1 ? "chosen" : "")" @onclick="() => _mistakesForP1 = true">P1 · @S.P1Label</button>
+                    <button class="chip small @(!ForP1 ? "chosen" : "")" @onclick="() => _mistakesForP1 = false">P2 · @S.P2Label</button>
+                </div>
+                <div class="chips-row" style="margin-top: 6px">
+                    <span class="speed-label">Games</span>
+                    @foreach (var n in new[] { 5, 10, 20 })
+                    {
+                        <button class="chip small @(_mistakeGames == n ? "chosen" : "")" @onclick="() => _mistakeGames = n">@n</button>
+                    }
+                </div>
+                <button class="btn wide" style="margin-top: 8px" @onclick="FindMistakes">Find the worst moves</button>
+                <div class="note">Stockfish reviews the games (losses first) and lists the moves that cost the most. About 10–40 s a game.</div>
+                @if (_reviewError is not null) { <div class="error">@_reviewError</div> }
+            }
+        </div>
+    };
+
+    private async Task FindMistakes()
+    {
+        bool forP1 = ForP1;
+        var picked = S.Results
+            .Select(r => (r, Bot: r.P1White == forP1 ? Color.White : Color.Black))
+            .OrderBy(x => MatchStats.ScoreFor(x.r.Game.Result, x.Bot == Color.White))
+            .ThenBy(x => x.r.Number)
+            .Take(_mistakeGames)
+            .ToList();
+        _reviewing = true;
+        _reviewError = null;
+        _reviewGames = picked.Count;
+        var cts = _reviewCts = new CancellationTokenSource();
+        var reviewed = new List<(int, RlChess.Engine.Game, Color, GameReviewResult)>();
+        try
+        {
+            var limit = Analysis.IsStockfish ? new AnalysisLimit(Depth: 12, Time: TimeSpan.FromMilliseconds(700), Lines: 2) : Analysis.LimitFor(review: true);
+            for (int i = 0; i < picked.Count; i++)
+            {
+                _reviewGame = i + 1;
+                var (r, bot) = picked[i];
+                var key = Analysis.GameKey(r.Game);
+                if (!Analysis.Reviews.TryGetValue(key, out var review))
+                {
+                    review = await GameReviewer.Run(r.Game, Analysis.Engine, limit, null, (done, total) =>
+                    {
+                        _reviewPos = done;
+                        _reviewPositions = total;
+                        _ = InvokeAsync(StateHasChanged);
+                    }, cts.Token);
+                    Analysis.Reviews[key] = review;
+                }
+                reviewed.Add((r.Number, r.Game, bot, review));
+            }
+            var (counts, acc) = BotMistakes.Summary(reviewed.Select(x => (x.Item3, x.Item4)));
+            S.Mistakes = new MistakeReport(forP1, forP1 ? S.P1Label : S.P2Label, reviewed.Count, BotMistakes.Find(reviewed, max: 15), counts, acc);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e) { _reviewError = e.Message; }
+        finally { _reviewing = false; }
+    }
+
+    private void CancelMistakes()
+    {
+        _reviewCts?.Cancel();
+        _reviewing = false;
+    }
+
+    private void OpenMistake(BotMistake x)
+    {
+        var r = S.Results.First(r => r.Number == x.GameNumber);
+        State.Review = new ReviewRequest(r.Game, r.White, r.Black, $"Arena game {r.Number}", Ply: x.Ply + 1);
+        Nav.NavigateTo("./");
+    }
 
     private RenderFragment SpeedPicker() => __builder =>
     {
@@ -377,6 +514,7 @@
     {
         _disposed = true;
         _timer?.Dispose();
+        _reviewCts?.Cancel();
         // Don't keep playing in the background (it would slow down the other pages).
         S.PausedByLeaving = S.Running;
         if (S.Running) S.Pause();

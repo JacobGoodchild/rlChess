@@ -136,6 +136,12 @@ public partial class Home : IAsyncDisposable
             _keys = await _module!.InvokeAsync<IJSObjectReference>("attachKeys", _self);
             _setup = GameSetup.Deserialize(await Prefs.Get("setup"));
 
+            // A shared link (…/?m=e2e4.e7e5…) opens that game.
+            if (ShareLinks.Parse(Nav.Uri) is { } shared)
+            {
+                State.Review = shared;
+                Nav.NavigateTo(Nav.BaseUri, replace: true); // tidy the address bar
+            }
             bool restored = false;
             if (State.Play is { } saved)
             {
@@ -257,6 +263,7 @@ public partial class Home : IAsyncDisposable
         _blackName = r.Black;
         _reviewNote = r.Note;
         _review = Analysis.Reviews.GetValueOrDefault(Analysis.GameKey(_game));
+        if (r.Ply is int ply) ShowMain(ply, animate: false, sound: false);
     }
 
     /// <summary>Puts back the game that was on this page before visiting another page.</summary>
@@ -352,7 +359,9 @@ public partial class Home : IAsyncDisposable
             if (clockWasRunning) _clock!.Start(side);
 
             // Limit: the clock if there is one, else the think-time setting.
-            TimeSpan? limit = _clock is { IsRunning: true } ? _clock.Remaining(side) : _clock is null ? ThinkLimit : null;
+            // (Players that keep their own time, like Stockfish, are only held to a real clock.)
+            TimeSpan? thinkLimit = bot is IKeepsOwnTime ? null : ThinkLimit;
+            TimeSpan? limit = _clock is { IsRunning: true } ? _clock.Remaining(side) : _clock is null ? thinkLimit : null;
             using var thinkCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             var sw = Stopwatch.StartNew();
             StartThinking(side, bot, sw);
@@ -385,7 +394,7 @@ public partial class Home : IAsyncDisposable
             var move = await task;
             if (generation != _generation) return;
             // A synchronous player can't be interrupted; check afterwards.
-            if (_clock is null && ThinkLimit is TimeSpan tl && sw.Elapsed > tl + TimeSpan.FromSeconds(1)) { OutOfTime(side, thinkLimit: true); return; }
+            if (_clock is null && thinkLimit is TimeSpan tl && sw.Elapsed > tl + TimeSpan.FromSeconds(1)) { OutOfTime(side, thinkLimit: true); return; }
             if (_clock is not null && _clock.IsFlagged(side)) { OutOfTime(side, thinkLimit: false); return; }
             if (!_game.Position.IsLegal(move))
                 throw new InvalidOperationException($"it chose an illegal move ({move.ToUci()}) in {_game.Position.ToFen()}");
@@ -1121,6 +1130,15 @@ public partial class Home : IAsyncDisposable
     {
         State.EditorFen = _shown.ToFen();
         Nav.NavigateTo("editor");
+    }
+
+    private async Task ShareGame()
+    {
+        if (_module is null) return;
+        int? ply = _inVar ? _varBase : _viewPly;
+        var url = ShareLinks.Build(Nav.BaseUri, _game, NameOf(Color.White), NameOf(Color.Black), ply);
+        var how = await _module.InvokeAsync<string>("shareLink", url, "rlChess game");
+        if (how == "copied") Flash("Link copied: anyone with it sees this game");
     }
 
     private async Task CopyFen()

@@ -1,0 +1,174 @@
+@page "/bots"
+@using RlChess.Players
+@inject BotRatings Ratings
+
+<PageTitle>Your bots · rlChess</PageTitle>
+
+<TopBar />
+
+<main class="bots-page">
+    <div class="page-head">
+        <div>
+            <h1>Your bots</h1>
+            <p class="intro">
+                @if (_file is { EngineScale: true })
+                {
+                    <span title="Like the CCRL computer rating lists. Not a chess.com or lichess rating.">Ratings on the engine scale, tied to Stockfish's calibrated levels (@AnchorText).</span>
+                }
+                else
+                {
+                    <span>Ratings relative to Random. Install Stockfish and run the ratings again to tie them to a real scale.</span>
+                }
+                Updated @(_file?.Updated is { } u && u > DateTime.MinValue ? u.ToString("d MMM yyyy") : "never").
+            </p>
+        </div>
+    </div>
+
+    @if (_file is null)
+    {
+        <p class="note">Loading…</p>
+    }
+    else
+    {
+        <section class="panel bots-table-panel">
+            <table class="bots-table">
+                <thead><tr><th></th><th>Bot</th><th class="n">Rating</th><th class="n">±</th><th class="n">Games</th><th class="n">Change</th></tr></thead>
+                <tbody>
+                    @foreach (var row in _file.Players)
+                    {
+                        var entry = PlayerRegistry.All.FirstOrDefault(e => row.Spec == e.Id || row.Spec.StartsWith(e.Id + ":"));
+                        double? change = Change(row);
+                        <tr class="@(entry?.Category == PlayerCategory.Reference ? "reference" : "")">
+                            <td class="sw">@if (ColorOf(row.Spec) is { } c) { <i style="background: @c"></i> }</td>
+                            <td>@row.Name @if (entry?.Category == PlayerCategory.Reference) { <span class="tag">reference</span> }</td>
+                            <td class="n strong">@row.Rating.ToString("0")</td>
+                            <td class="n">@(row.Margin <= 0 ? "fixed" : row.Margin.ToString("0"))</td>
+                            <td class="n">@row.Games</td>
+                            <td class="n @(change > 0 ? "up" : change < 0 ? "down" : "")">@(change is double d ? d.ToString("+0;−0;0") : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <p class="note">± is a rough 95% range: it shrinks with more games. "Change" is since the previous run on the same scale.</p>
+        </section>
+
+        <section class="panel bots-chart-panel">
+            <div class="panel-title">Ratings over time</div>
+            @if (Runs.Count == 0)
+            {
+                <p class="note">No runs yet.</p>
+            }
+            else
+            {
+                <div class="legend">
+                    @foreach (var s in Series)
+                    {
+                        <span class="lg"><i style="background: @s.Color"></i>@s.Name</span>
+                    }
+                </div>
+                @((MarkupString)ChartSvg())
+                @if (Runs.Count == 1) { <p class="note">Only one run so far: run the ratings again after improving a bot to see the lines.</p> }
+            }
+        </section>
+
+        <section class="panel how-panel">
+            <div class="panel-title">Updating these numbers</div>
+            <p>On your computer, from the rlChess folder (with Stockfish installed: <code>sudo apt install stockfish</code>):</p>
+            <pre>dotnet run --project src/RlChess.Arena -c Release -- ratings --games 20</pre>
+            <p>Then commit and push: the website and this chart update by themselves.</p>
+        </section>
+    }
+</main>
+
+@code {
+    private RatingsFile? _file;
+    private RatingsHistory _history = new();
+
+    // The chart's categorical palette (fixed order, colour follows the bot, never its rank).
+    private static readonly string[] Palette = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _file = await Ratings.LoadAsync();
+        _history = await Ratings.HistoryAsync();
+    }
+
+    private string AnchorText => string.Join(", ", (_file?.Anchor ?? "").Split(',').Select(a => a.Replace("stockfish:", "Stockfish ")));
+
+    /// <summary>Runs on the same scale as the current ratings, oldest first.</summary>
+    private List<RatingsHistory.Run> Runs => _history.Runs.Where(r => r.EngineScale == (_file?.EngineScale ?? false)).ToList();
+
+    private double? Change(RatingsFile.Row row)
+    {
+        var runs = Runs;
+        if (runs.Count < 2) return null;
+        var before = runs[^2].Players.FirstOrDefault(p => p.Spec == row.Spec);
+        return before is null ? null : Math.Round(row.Rating - before.Rating);
+    }
+
+    /// <summary>Every bot that appears in the history, in a fixed order (your bots in registry order, then the rest).</summary>
+    private List<(string Spec, string Name, string Color)> Series
+    {
+        get
+        {
+            var specs = Runs.SelectMany(r => r.Players).Where(p => !p.Spec.StartsWith("stockfish")).Select(p => p.Spec).Distinct().ToList();
+            int Order(string spec)
+            {
+                int i = PlayerRegistry.All.ToList().FindIndex(e => spec == e.Id || spec.StartsWith(e.Id + ":"));
+                return i < 0 ? 999 : i;
+            }
+            return specs.OrderBy(Order).Take(Palette.Length)
+                .Select((s, i) => (s, Runs.SelectMany(r => r.Players).Last(p => p.Spec == s).Name, Palette[i])).ToList();
+        }
+    }
+
+    private string? ColorOf(string spec) => Series.FirstOrDefault(s => s.Spec == spec).Color;
+
+    private string ChartSvg()
+    {
+        var runs = Runs;
+        var series = Series;
+        const double W = 640, H = 260, L = 44, R = 96, T = 12, B = 28;
+        var values = runs.SelectMany(r => r.Players).Select(p => p.Rating).ToList();
+        double lo = Math.Floor((values.Min() - 50) / 100) * 100, hi = Math.Ceiling((values.Max() + 50) / 100) * 100;
+        double X(int i) => runs.Count == 1 ? L + (W - L - R) / 2 : L + (W - L - R) * i / (runs.Count - 1);
+        double Y(double v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+        string F(double v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+        var sb = new System.Text.StringBuilder($"<svg class=\"ratings-chart\" viewBox=\"0 0 {W} {H}\" role=\"img\" aria-label=\"Ratings over time\" style=\"width:100%;height:auto;font:11px system-ui,sans-serif\">");
+        double step = (hi - lo) > 1200 ? 400 : (hi - lo) > 500 ? 200 : 100;
+        for (double v = lo; v <= hi + 1; v += step)
+        {
+            sb.Append($"<line x1=\"{L}\" x2=\"{W - R}\" y1=\"{F(Y(v))}\" y2=\"{F(Y(v))}\" stroke=\"var(--chart-grid)\"/>");
+            sb.Append($"<text x=\"{L - 6}\" y=\"{F(Y(v) + 4)}\" text-anchor=\"end\" fill=\"var(--chart-text)\">{v:0}</text>");
+        }
+        for (int i = 0; i < runs.Count; i++)
+            if (runs.Count <= 8 || i == 0 || i == runs.Count - 1)
+                sb.Append($"<text x=\"{F(X(i))}\" y=\"{H - 8}\" text-anchor=\"middle\" fill=\"var(--chart-text)\">{runs[i].When:d MMM}</text>");
+        // The fixed Stockfish anchor(s), dashed.
+        foreach (var a in runs[^1].Players.Where(p => p.Spec.StartsWith("stockfish")))
+        {
+            sb.Append($"<line x1=\"{L}\" x2=\"{W - R}\" y1=\"{F(Y(a.Rating))}\" y2=\"{F(Y(a.Rating))}\" stroke=\"var(--chart-mid)\" stroke-dasharray=\"4 4\"/>");
+            sb.Append($"<text x=\"{W - R + 6}\" y=\"{F(Y(a.Rating) + 4)}\" fill=\"var(--chart-text)\">{System.Net.WebUtility.HtmlEncode(a.Name.Replace("(Elo ", "").Replace(")", ""))}</text>");
+        }
+        // End labels, nudged apart so bots with similar ratings don't overlap.
+        var labels = new List<(double X, double Y, string Name)>();
+        foreach (var (spec, name, color) in series)
+        {
+            var pts = runs.Select((r, i) => (i, row: r.Players.FirstOrDefault(p => p.Spec == spec))).Where(x => x.row is not null).ToList();
+            if (pts.Count == 0) continue;
+            if (pts.Count > 1)
+                sb.Append($"<polyline fill=\"none\" stroke=\"{color}\" stroke-width=\"2\" stroke-linejoin=\"round\" points=\"{string.Join(" ", pts.Select(p => $"{F(X(p.i))},{F(Y(p.row!.Rating))}"))}\"/>");
+            foreach (var (i, row) in pts)
+                sb.Append($"<circle cx=\"{F(X(i))}\" cy=\"{F(Y(row!.Rating))}\" r=\"4\" fill=\"{color}\" stroke=\"var(--chart-surface)\" stroke-width=\"2\"><title>{System.Net.WebUtility.HtmlEncode(name)}: {row.Rating:0} ± {Math.Max(0, row.Margin):0} ({runs[i].When:d MMM yyyy})</title></circle>");
+            var last = pts[^1];
+            labels.Add((X(last.i) + 8, Y(last.row!.Rating) + 4, name));
+        }
+        labels.Sort((a, b) => a.Y.CompareTo(b.Y));
+        for (int k = 1; k < labels.Count; k++)
+            if (labels[k].Y - labels[k - 1].Y < 13) labels[k] = labels[k] with { Y = labels[k - 1].Y + 13 };
+        foreach (var (x, y, name) in labels)
+            sb.Append($"<text x=\"{F(x)}\" y=\"{F(y)}\" fill=\"var(--chart-text-strong)\">{System.Net.WebUtility.HtmlEncode(name)}</text>");
+        sb.Append("</svg>");
+        return sb.ToString();
+    }
+}

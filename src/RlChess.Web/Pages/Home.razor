@@ -208,7 +208,7 @@
         </div>
 
         <details class="panel tools">
-            <summary>Load a game · position · export</summary>
+            <summary>Load a game · position · export · share</summary>
             <label class="field-label" for="pgn">Load a game <span class="hint">(PGN from lichess, chess.com…)</span></label>
             <textarea id="pgn" class="fen-input pgn-input @(_pgnError is null ? "" : "invalid")" rows="3" spellcheck="false"
                       placeholder="Paste a game, e.g. 1. e4 e5 2. Nf3 Nc6" @bind="_pgnInput" @bind:event="oninput"></textarea>
@@ -227,6 +227,12 @@
                 <button class="btn" @onclick="LoadFen" title="Start a new game from this FEN">Load FEN</button>
                 <button class="btn" @onclick="CopyFen">Copy FEN</button>
                 <button class="btn" @onclick="CopyPgn">Copy PGN</button>
+            </div>
+            <div class="control-row" style="margin-top: 6px">
+                <button class="btn" @onclick="ShareGame" title="A link that opens this game at this move">
+                    <svg viewBox="0 0 24 24"><path class="stroke" d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
+                    Share link
+                </button>
             </div>
             <div class="control-row" style="margin-top: 6px">
                 <button class="btn" @onclick="DownloadPgn" title="Save this game as a .pgn file">Download PGN</button>

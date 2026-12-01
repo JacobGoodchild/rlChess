@@ -254,3 +254,16 @@ export function scrollMoveIntoView(container) {
     // Vertical list on desktop, horizontal strip on phones.
     el.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
+
+// Share a link: the phone's share sheet when there is one, otherwise copy it. Returns "shared", "copied" or "".
+export async function shareLink(url, title) {
+    try {
+        if (navigator.share && matchMedia("(pointer: coarse)").matches) {
+            await navigator.share({ title, url });
+            return "shared";
+        }
+    } catch (e) {
+        if (e && e.name === "AbortError") return "";
+    }
+    return (await copyText(url)) ? "copied" : "";
+}

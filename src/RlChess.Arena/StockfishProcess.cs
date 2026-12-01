@@ -7,7 +7,7 @@ using RlChess.Engine.Players;
 /// One program runs per player object (so parallel games each get their own).
 /// Stockfish is GPL software that you install separately; nothing of it is in this repository.
 /// </summary>
-sealed class StockfishProcess : IPlayer, IReportsThinking, IDisposable
+sealed class StockfishProcess : IPlayer, IReportsThinking, IKeepsOwnTime, IDisposable
 {
     private readonly Process _process;
     private readonly StockfishStrength _strength;

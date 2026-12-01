@@ -174,9 +174,13 @@ Every registered bot of yours (at its default level) plays every other bot, half
 rate several levels). It prints a table and saves `src/RlChess.Web/wwwroot/ratings.json`; push it and
 the website shows the ratings on the bot cards (bots not in the file show "unrated").
 
-Ratings are Elo-style and worked out from all the results together. **Random is fixed at 400**, so
-numbers stay comparable between runs; a bot that beats Random 3 games out of 4 comes out around 590.
-The ± is a rough 95% range, which shrinks with more games.
+Ratings are Elo-style and worked out from all the results together. **If Stockfish is installed,
+the ratings are tied to Stockfish 1320** (it joins the round robin with its calibrated rating fixed),
+so they're on a real engine scale; everyone else, Random included, is measured. Without Stockfish,
+Random is fixed at **200** instead (measured on the Stockfish scale it came out around 290 ± 100, and
+probably a bit lower in truth, because Stockfish thinking under a second plays slightly below its label).
+Every run is also added to `ratings-history.json`, which the website's **Bots** page draws as
+"ratings over time"; the command prints each bot's change since the last run. The ± is a rough 95% range.
 
 Handy engine calls: `position.GetLegalMoves()`, `MakeMove`/`UndoMove`, `IsInCheck`, `GetResult()`,
 `position[square]` (the piece on a square; squares are 0–63 with a1 = 0, h8 = 63), `Hash`
@@ -227,7 +231,7 @@ dotnet run --project src/RlChess.Arena -c Release -- strength minimax:3 --levels
 
 And to anchor the bot cards to Stockfish instead of Random, add Stockfish levels to the round robin
 (they keep their calibrated ratings fixed and everyone else is rated against them; Random then gets
-its own rating instead of the fixed 400):
+its own measured rating; this is now what `ratings` does by default when Stockfish is installed):
 
 ```bash
 dotnet run --project src/RlChess.Arena -c Release -- ratings --games 20 --stockfish 1320,1500
@@ -293,6 +297,21 @@ Stockfish at depth 14 (or 1.5 s) per position with two lines.
 
 Opening names come from [lichess's chess-openings list](https://github.com/lichess-org/chess-openings)
 (public domain / CC0), built into `wwwroot/openings.tsv` with the Arena's `openings` command.
+
+## Comparing versions and finding mistakes
+
+- **Verdict:** every Arena match (console and website) ends with a plain-English verdict such as
+  *"Greedy (P1) is better (99.6% sure)"* or *"Too close to call"*. It's the "likelihood of superiority"
+  engine developers use: it looks at wins and losses (draws don't separate two bots). Compare a new
+  version against the frozen one, e.g. `--p1 minimax --p2 minimax-v1 --games 100`.
+- **Where did my bot go wrong?** In the console add `--review 10`: afterwards Stockfish reviews up to
+  10 of your bot's games (losses first) and lists its worst moves, what Stockfish would have played
+  instead, and its accuracy. On the website Arena page, when a match is over, *Where did it go wrong?*
+  does the same; click a move to open that game at that position, with the review badges.
+- **Bots page:** your bots' current ratings (± and change since last time) and a chart of ratings over
+  time, from `ratings.json` and `ratings-history.json`.
+- **Share link:** under *Load a game · position · export · share* on the Play page (and in the Editor),
+  *Share link* copies a link (or opens your phone's share sheet) that opens the game at that move.
 
 ## Using the website
 

@@ -15,6 +15,7 @@ static class RatingsCommand
     {
         int gamesPerPair = 20, threads = Environment.ProcessorCount, maxPlies = 600;
         string? playersArg = null, outPath = null, stockfishArg = null;
+        bool randomAnchor = false;
         for (int i = 0; i < args.Length; i++)
         {
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{args[i]} needs a value.");
@@ -23,6 +24,7 @@ static class RatingsCommand
                 case "--games": gamesPerPair = Math.Max(2, int.Parse(Next())); break;
                 case "--players": playersArg = Next(); break;
                 case "--stockfish": stockfishArg = Next(); break;
+                case "--random-anchor": randomAnchor = true; break;
                 case "--out": outPath = Next(); break;
                 case "--threads": var t = Next(); threads = t == "all" ? Environment.ProcessorCount : Math.Max(1, int.Parse(t)); break;
                 case "--max-plies": maxPlies = int.Parse(Next()); break;
@@ -45,6 +47,20 @@ static class RatingsCommand
             if (copies > 0) name += $" #{copies + 1}"; // the same bot twice: a sanity check, both should get the same rating
             players.Add((key, e, lvl, name));
         }
+        // Realistic by default: if Stockfish is installed, anchor to its weakest calibrated level (1320).
+        if (stockfishArg is null && !randomAnchor)
+        {
+            if (StockfishProcess.Find() is not null)
+            {
+                stockfishArg = "1320";
+                Console.WriteLine("Anchoring to Stockfish 1320 (installed), so ratings are on the engine scale. Use --random-anchor for the simpler Random = 200 scale.");
+            }
+            else
+            {
+                Console.WriteLine("Stockfish isn't installed, so ratings are relative to Random = 200 (a rough guess, not measured).");
+                Console.WriteLine("Install it for realistic ratings:  sudo apt install stockfish");
+            }
+        }
         // Stockfish levels (--stockfish 1320,1500) join as players with fixed, calibrated ratings.
         foreach (var lvl in (stockfishArg ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -53,7 +69,7 @@ static class RatingsCommand
             if (players.All(p => p.Spec != e.Spec(l))) players.Add((e.Spec(l), e, l, e.Label(l)));
         }
         // Fixed ratings: calibrated Stockfish levels if there are any (then everything is on the engine scale);
-        // otherwise Random at 400, as before.
+        // otherwise Random at 200.
         var fixedRatings = new Dictionary<int, double>();
         for (int i = 0; i < players.Count; i++)
             if (players[i].Entry.KnownRating(players[i].Level) is double known) fixedRatings[i] = known;
@@ -126,6 +142,20 @@ static class RatingsCommand
             ? Path.Combine("src", "RlChess.Web", "wwwroot", "ratings.json")
             : "ratings.json";
         File.WriteAllText(outPath, file.ToJson());
+
+        // History, for the website's "ratings over time" chart, and changes since the last run.
+        var historyPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(outPath))!, "ratings-history.json");
+        var history = RatingsHistory.Parse(File.Exists(historyPath) ? File.ReadAllText(historyPath) : null);
+        if (history.LastOnScale(engineScale) is { } last)
+        {
+            var changes = file.Players
+                .Select(p => (p.Name, Now: p.Rating, Before: last.Players.FirstOrDefault(q => q.Spec == p.Spec)?.Rating))
+                .Where(x => x.Before is not null && Math.Abs(x.Now - x.Before.Value) >= 1)
+                .Select(x => $"{x.Name} {x.Now - x.Before!.Value:+0;-0}");
+            if (changes.Any()) Console.WriteLine($"  Since last time ({last.When:d MMM}): {string.Join(", ", changes)}");
+        }
+        history.Add(file, DateTime.Now);
+        File.WriteAllText(historyPath, history.ToJson());
         Console.WriteLine($"  Saved to {Path.GetFullPath(outPath)}" +
             (outPath.Contains("wwwroot") ? " (the website shows these after you push)" : ""));
         return 0;

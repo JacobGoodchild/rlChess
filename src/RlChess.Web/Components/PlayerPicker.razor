@@ -81,7 +81,7 @@
         if (Ratings.File is not { } f || RatingOf(e, null) is null) return null;
         return f.EngineScale
             ? "From the Arena's ratings command, anchored to Stockfish: an engine-scale rating, not a chess.com or lichess rating."
-            : "From the Arena's ratings command: relative to Random (fixed at 400), not a chess.com or lichess rating.";
+            : "From the Arena's ratings command: relative to Random (fixed at 200), not a chess.com or lichess rating.";
     }
 
     private async Task Pick(PlayerRegistry.Entry e)

@@ -58,6 +58,7 @@ int maxPlies = 1000;
 int? seed = null;
 int threads = 1;
 bool thinking = false;
+int reviewGames = 0;
 
 for (int i = 0; i < args.Length; i++)
 {
@@ -70,6 +71,7 @@ for (int i = 0; i < args.Length; i++)
         case "--pgn": pgnPath = Next(); break;
         case "--report": reportPath = Next(); break;
         case "--thinking": thinking = true; break;
+        case "--review": reviewGames = Math.Max(1, int.Parse(Next())); break;
         case "--export": exportPath = Next(); break;
         case "--fen": startFen = Next(); break;
         case "--max-plies": maxPlies = int.Parse(Next()); break;
@@ -173,6 +175,8 @@ foreach (var (reason, count) in winReasons.OrderByDescending(kv => kv.Value))
 Console.WriteLine(stats.Elo is var (diff, margin)
     ? $"  Elo difference:   {diff:+0;-0;0} ± {margin:0} for {Label(p1Id)} (P1), 95% confidence"
     : "  Elo difference:   can't estimate (one side won or lost every game)");
+Console.WriteLine($"  Verdict:          {stats.Verdict($"{Label(p1Id)} (P1)", $"{Label(p2Id)} (P2)")}");
+
 // Against a player with a known rating (calibrated Stockfish): an estimate of the other one's rating.
 foreach (var (who, other, sign) in new[] { (p1Id, p2Id, 1), (p2Id, p1Id, -1) })
 {
@@ -192,6 +196,16 @@ if (pgnPath is not null)
 {
     File.WriteAllText(pgnPath, pgn!.ToString());
     Console.WriteLine($"  Saved PGN to {Path.GetFullPath(pgnPath)}");
+}
+if (reviewGames > 0)
+{
+    // Review each side that's one of your bots (not Stockfish or Random).
+    foreach (var (spec, isP1) in new[] { (p1Id, true), (p2Id, false) })
+    {
+        if (!PlayerRegistry.TryParse(spec, out var e, out _, out _) || e.Category is PlayerCategory.Reference or PlayerCategory.Random) continue;
+        var mine = Enumerable.Range(0, games).Select(g => (g + 1, results[g], (g % 2 == 0) == isP1 ? Color.White : Color.Black)).ToList();
+        ReviewPrinter.Print(Label(spec), mine, reviewGames, Math.Max(1, threads));
+    }
 }
 if (exportPath is not null)
 {
@@ -232,8 +246,9 @@ static void PrintHelp()
         Also: perft <depth> [fen]   count all move sequences to <depth> (speed/correctness check)
               bench <id[:level]> [--positions N] [--seed N]
                                     time how long a player takes per move (and positions/sec)
-              ratings [--games N] [--players a,b:3,...] [--stockfish 1500] [--out file] [--threads N]
-                                    round robin between bots; writes ratings for the website
+              ratings [--games N] [--players a,b:3,...] [--stockfish 1320,1500 | --random-anchor] [--out file] [--threads N]
+                                    round robin between bots; writes ratings (and their history) for the website.
+                                    Anchored to Stockfish 1320 when it's installed, else Random = 200.
               strength <id[:level]> [--levels 1320,1500,1700] [--games N] [--threads N]
                                     "how strong is my bot?": plays Stockfish levels, estimates a rating
 
@@ -241,6 +256,8 @@ static void PrintHelp()
           -n, --games <N>     number of games (default 100)
           --p1 <id[:level]>   first player, e.g. random or minimax:4 (default random)
           --p2 <id[:level]>   second player (default random)
+          --review <N>        afterwards, review up to N of your bot's games with Stockfish (losses first)
+                              and list its worst moves ("where did my bot go wrong?")
           --thinking          print each move with what the player was thinking (depth, score, ...)
           --stockfish-path <file>  where Stockfish is (found automatically in the usual places)
           --sf-time <ms>      a fixed Stockfish think time per move (default: it decides, up to 1 s)

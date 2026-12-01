@@ -8,8 +8,12 @@ namespace RlChess.Engine;
 /// </summary>
 public static class Ratings
 {
-    /// <summary>The rating the Arena gives the Random player, so other ratings have a fixed reference.</summary>
-    public const double RandomAnchor = 400;
+    /// <summary>
+    /// The rating Random is fixed at when Stockfish isn't available as an anchor. Measured against
+    /// Stockfish 1320 (via the other bots), Random came out around 290 ± 100, and Stockfish thinking for
+    /// under a second plays a little below its label, so the real figure is likely lower: 200.
+    /// </summary>
+    public const double RandomAnchor = 200;
 
     public sealed record Rated(int Index, double Rating, double Margin, int Games, double Score);
 

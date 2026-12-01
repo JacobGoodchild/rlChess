@@ -73,9 +73,19 @@ public sealed class Openings(HttpClient http)
     }
 }
 
-/// <summary>Bot ratings from the Arena's ratings command (wwwroot/ratings.json).</summary>
+/// <summary>Bot ratings from the Arena's ratings command (wwwroot/ratings.json and ratings-history.json).</summary>
 public sealed class BotRatings(HttpClient http)
 {
+    private Task<RatingsHistory>? _history;
+
+    public Task<RatingsHistory> HistoryAsync() => _history ??= LoadHistory();
+
+    private async Task<RatingsHistory> LoadHistory()
+    {
+        try { return RatingsHistory.Parse(await http.GetStringAsync("ratings-history.json")); }
+        catch (Exception) { return new RatingsHistory(); }
+    }
+
     private Task<RatingsFile>? _loading;
 
     public RatingsFile? File { get; private set; }

@@ -23,7 +23,8 @@ public sealed class SavedPlay
 }
 
 /// <summary>A finished or saved game to open on the Play page for review.</summary>
-public sealed record ReviewRequest(ChessGame Game, string White, string Black, string Note);
+/// <param name="Ply">Show the position after this many half-moves (null = the end).</param>
+public sealed record ReviewRequest(ChessGame Game, string White, string Black, string Note, int? Ply = null);
 
 /// <summary>State shared between pages (one instance for the whole visit).</summary>
 public sealed class AppState

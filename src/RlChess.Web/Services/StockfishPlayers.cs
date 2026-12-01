@@ -37,7 +37,7 @@ public sealed class StockfishPool(IJSRuntime js)
 }
 
 /// <summary>Stockfish as an opponent on the website (a reference to measure your bots against).</summary>
-public sealed class WebStockfishPlayer(StockfishPool pool, StockfishStrength strength) : IAsyncPlayer, IReportsThinking
+public sealed class WebStockfishPlayer(StockfishPool pool, StockfishStrength strength) : IAsyncPlayer, IReportsThinking, IKeepsOwnTime
 {
     public string Name => strength.ToString();
     public Action<SearchInfo>? Report { get; set; }
