@@ -32,7 +32,9 @@ static class StrengthCommand
         Shared.Dispose(sf.CreatePlayer(levels[0])); // finds Stockfish now (friendly message if it's missing)
 
         Console.WriteLine($"How strong is {bot.Label(botLevel)}? {games} games against each of: {string.Join(", ", levels.Select(l => $"Stockfish {l}"))}.");
-        Console.WriteLine($"Stockfish thinks {Shared.StockfishMoveTime.TotalSeconds:0.##} s per move; {threads} game(s) at a time.");
+        Console.WriteLine((Shared.StockfishMoveTime is TimeSpan fixedTime
+            ? $"Stockfish thinks {fixedTime.TotalSeconds:0.##} s per move"
+            : "Stockfish thinks as long as it needs, up to 1 s per move") + $"; {threads} game(s) at a time.");
         var perLevel = new List<RatingEstimate.Result>();
         foreach (int elo in levels)
         {

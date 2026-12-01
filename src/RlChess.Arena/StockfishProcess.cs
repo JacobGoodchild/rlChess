@@ -12,6 +12,7 @@ sealed class StockfishProcess : IPlayer, IReportsThinking, IDisposable
     private readonly Process _process;
     private readonly StockfishStrength _strength;
     private readonly object _lock = new();
+    private readonly object _sendLock = new();
 
     public string Name => _strength.ToString();
     public Action<SearchInfo>? Report { get; set; }
@@ -44,10 +45,15 @@ sealed class StockfishProcess : IPlayer, IReportsThinking, IDisposable
     {
         lock (_lock)
         {
+            // Only one legal move: no need to think.
+            var legal = position.GetLegalMoves();
+            if (legal.Count == 1) return legal[0];
             foreach (var c in _strength.SetupCommands()) Send(c);
             Send($"position fen {position.ToFen()}");
             Send(_strength.GoCommand());
             var sw = Stopwatch.StartNew();
+            // Hard cap: tell it to stop if it's still thinking (harmless if it has already answered).
+            using var cap = new Timer(_ => { try { lock (_sendLock) Send("stop"); } catch (Exception) { } }, null, _strength.StopAfter, Timeout.InfiniteTimeSpan);
             while (true)
             {
                 var line = _process.StandardOutput.ReadLine() ?? throw new InvalidOperationException("Stockfish stopped unexpectedly.");
@@ -86,8 +92,11 @@ sealed class StockfishProcess : IPlayer, IReportsThinking, IDisposable
 
     private void Send(string command)
     {
-        _process.StandardInput.WriteLine(command);
-        _process.StandardInput.Flush();
+        lock (_sendLock)
+        {
+            _process.StandardInput.WriteLine(command);
+            _process.StandardInput.Flush();
+        }
     }
 
     private void WaitFor(string token)
@@ -141,7 +150,7 @@ sealed class StockfishProcess : IPlayer, IReportsThinking, IDisposable
         RlChess.Players.PlayerRegistry.StockfishFactory = strength =>
         {
             var path = Find() ?? throw new StockfishMissingException();
-            return new StockfishProcess(path, strength with { MoveTime = Shared.StockfishMoveTime });
+            return new StockfishProcess(path, Shared.StockfishMoveTime is TimeSpan t ? strength with { MoveTime = t } : strength);
         };
     }
 }

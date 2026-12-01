@@ -243,7 +243,7 @@ static void PrintHelp()
           --p2 <id[:level]>   second player (default random)
           --thinking          print each move with what the player was thinking (depth, score, ...)
           --stockfish-path <file>  where Stockfish is (found automatically in the usual places)
-          --sf-time <ms>      Stockfish's think time per move (default 1000)
+          --sf-time <ms>      a fixed Stockfish think time per move (default: it decides, up to 1 s)
           --pgn <file>        save all games to a PGN file
           --report <file>     save a results page with a chart (open the .html file in a browser)
           --export <file>     save every position as training data (CSV: game,ply,fen,move,result)

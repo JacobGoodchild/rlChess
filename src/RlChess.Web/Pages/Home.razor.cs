@@ -213,7 +213,8 @@ public partial class Home : IAsyncDisposable
                 _orientation = Color.White;
                 break;
             default:
-                _orientation = Color.White;
+                // Two players: face whoever moves first (a new game from a set-up position may start with Black).
+                _orientation = existing is null ? _game.SideToMove : Color.White;
                 break;
         }
 
@@ -628,6 +629,26 @@ public partial class Home : IAsyncDisposable
 
         PlayMoveSound(move, _shown);
         if (_game.IsOver) _ = Sound("gameover", delayMs: 250);
+        AutoFlip();
+    }
+
+    private int _flipToken;
+
+    /// <summary>
+    /// Two players on one device: turn the board to whoever moves next, once the move has finished
+    /// sliding. (Not for opened/reviewed games, analysis, or once the game is over.)
+    /// </summary>
+    private async void AutoFlip()
+    {
+        if (_mode != GameMode.TwoPlayers || _reviewNote is not null || _analysing || _game.IsOver) return;
+        var target = _game.SideToMove;
+        int token = ++_flipToken;
+        if (_orientation == target) return;
+        await Task.Delay(Prefs.Animation switch { "off" => 150, "slow" => 450, _ => 320 });
+        if (token != _flipToken || _disposed || _mode != GameMode.TwoPlayers || _game.SideToMove != target || !IsLive) return;
+        _orientation = target;
+        _animate = false; // turn the board in one go, rather than sliding every piece across it
+        StateHasChanged();
     }
 
     private void TryPlayPremove()
@@ -708,6 +729,7 @@ public partial class Home : IAsyncDisposable
         while (_game.Moves.Count > 0 && IsBot(_game.SideToMove));
         _pendingPromotion = null;
         ShowMain(_game.Moves.Count, animate: true, sound: false);
+        AutoFlip();
         ScheduleNext();
     }
 

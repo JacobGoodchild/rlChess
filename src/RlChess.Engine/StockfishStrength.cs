@@ -10,12 +10,20 @@ public sealed record StockfishStrength
     public const int MinElo = 1320, MaxElo = 3190;
     public const int MinSkill = 0, MaxSkill = 20;
 
-    /// <summary>Stockfish's own default think time for our games: see README ("How strong is my bot?").</summary>
-    public static readonly TimeSpan DefaultMoveTime = TimeSpan.FromSeconds(1);
+    /// <summary>The most Stockfish may think about one move (it's told to stop then).</summary>
+    public static readonly TimeSpan DefaultMaxMoveTime = TimeSpan.FromSeconds(1);
 
     public int? Elo { get; private init; }
     public int? SkillLevel { get; private init; }
-    public TimeSpan MoveTime { get; init; } = DefaultMoveTime;
+
+    /// <summary>
+    /// A fixed think time for every move (null = let Stockfish decide, which is usually much quicker:
+    /// it gets a small pretend clock and its own time management stops early when the move is clear).
+    /// </summary>
+    public TimeSpan? MoveTime { get; init; }
+
+    /// <summary>The cap when Stockfish decides for itself (see <see cref="MoveTime"/>).</summary>
+    public TimeSpan MaxMoveTime { get; init; } = DefaultMaxMoveTime;
 
     /// <summary>A calibrated strength (clamped to 1320–3190).</summary>
     public static StockfishStrength AtElo(int elo) => new() { Elo = Math.Clamp(elo, MinElo, MaxElo) };
@@ -42,8 +50,17 @@ public sealed record StockfishStrength
             $"setoption name Skill Level value {SkillLevel}",
         ];
 
-    /// <summary>The UCI "go" command for one move.</summary>
-    public string GoCommand() => $"go movetime {Math.Max(1, (int)MoveTime.TotalMilliseconds)}";
+    /// <summary>
+    /// The UCI "go" command for one move: a fixed "movetime" if <see cref="MoveTime"/> is set, otherwise a
+    /// small pretend clock (5 s + 0.05 s a move) so Stockfish spends roughly 0.1–0.7 s, less when it's obvious.
+    /// Callers also send "stop" after <see cref="MaxMoveTime"/> as a hard cap.
+    /// </summary>
+    public string GoCommand() => MoveTime is TimeSpan t
+        ? $"go movetime {Math.Max(1, (int)t.TotalMilliseconds)}"
+        : "go wtime 5000 btime 5000 winc 50 binc 50";
+
+    /// <summary>How long to let a search run before sending "stop".</summary>
+    public TimeSpan StopAfter => MoveTime is TimeSpan t ? t + TimeSpan.FromSeconds(1) : MaxMoveTime;
 
     /// <summary>Reads Stockfish's "bestmove e2e4 ponder e7e5" answer. False for "bestmove (none)" or anything unreadable.</summary>
     public static bool TryParseBestMove(string line, Position position, out Move move)

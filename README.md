@@ -233,14 +233,14 @@ its own rating instead of the fixed 400):
 dotnet run --project src/RlChess.Arena -c Release -- ratings --games 20 --stockfish 1320,1500
 ```
 
-Stockfish thinks **1 second per move** (`--sf-time <ms>` to change it in the console). Each game runs
+Stockfish decides how long to think, usually 0.1–0.7 s and **never more than 1 s** per move, and replies instantly when there is only one legal move (`--sf-time <ms>` in the console gives it a fixed time instead). Each game runs
 its own Stockfish program, so `--threads` still works.
 
 **What the number means:** a *performance rating*: the rating at which your bot's score against those
 Stockfish levels would be expected, with a rough 95% range (it narrows with more games). It's on the
 **engine scale** (like the CCRL computer rating lists), **not** a chess.com or lichess rating, which
 are measured against people and tend to be different. Caveats: Stockfish's Elo levels were calibrated
-at long time controls (120 s + 1 s per move), so at 1 s per move it may play somewhat *below* its
+at long time controls (120 s + 1 s per move), so at well under a second per move it may play somewhat *below* its
 label, making your bot look a bit stronger than it is; the website uses a lighter build ("lite"
 network) that can be weaker still. Scores of 0% or 100% say little: pick levels where your bot scores
 between about 20% and 80%.
@@ -328,7 +328,7 @@ Opening names come from [lichess's chess-openings list](https://github.com/liche
   ← → step through moves, ↑ ↓ jump to the start/end, `f` flips the board, Esc cancels.
   The gear menu has board colours (including wood and marble), piece sets, how fast pieces move,
   move hints when hovering over a piece, volume, and the computer think-time limit.
-  Two-player games have a small "Offer draw" button. Going to another page and back keeps your game.
+  Two-player games turn the board to whoever is to move after each move, and have a small "Offer draw" button. Going to another page and back keeps your game.
 
 ## Rules notes
 

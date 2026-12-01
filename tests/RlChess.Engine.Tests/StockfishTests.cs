@@ -13,8 +13,11 @@ public class StockfishStrengthTests
         var s = StockfishStrength.AtElo(1500);
         Assert.True(s.IsCalibrated);
         Assert.Equal(["setoption name Skill Level value 20", "setoption name UCI_LimitStrength value true", "setoption name UCI_Elo value 1500"], s.SetupCommands());
-        Assert.Equal("go movetime 1000", s.GoCommand());
-        Assert.Equal("go movetime 250", (s with { MoveTime = TimeSpan.FromMilliseconds(250) }).GoCommand());
+        Assert.Equal("go wtime 5000 btime 5000 winc 50 binc 50", s.GoCommand()); // Stockfish decides...
+        Assert.Equal(TimeSpan.FromSeconds(1), s.StopAfter);                        // ...up to 1 s
+        var fixedTime = s with { MoveTime = TimeSpan.FromMilliseconds(250) };
+        Assert.Equal("go movetime 250", fixedTime.GoCommand());
+        Assert.Equal(TimeSpan.FromMilliseconds(1250), fixedTime.StopAfter);
         Assert.Equal(1320, StockfishStrength.AtElo(900).Elo);   // clamped to Stockfish's range
         Assert.Equal(3190, StockfishStrength.AtElo(5000).Elo);
     }

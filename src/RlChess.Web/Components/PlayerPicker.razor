@@ -76,7 +76,7 @@
 
     private string? RatingTip(PlayerRegistry.Entry e)
     {
-        if (e.Id == PlayerRegistry.StockfishId) return "Stockfish's calibrated strength (UCI_Elo): an engine-scale rating, not a chess.com or lichess rating. The website version is a lighter build and thinks 1 s per move, so it may play a bit below this.";
+        if (e.Id == PlayerRegistry.StockfishId) return "Stockfish's calibrated strength (UCI_Elo): an engine-scale rating, not a chess.com or lichess rating. The website version is a lighter build and thinks up to 1 s per move, so it may play a bit below this.";
         if (e.Id == PlayerRegistry.StockfishSkillId) return "Stockfish's Skill Level setting: weaker play, but not calibrated, so no rating.";
         if (Ratings.File is not { } f || RatingOf(e, null) is null) return null;
         return f.EngineScale

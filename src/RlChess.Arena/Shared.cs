@@ -3,8 +3,8 @@ using RlChess.Engine;
 /// <summary>Small helpers shared by the Arena's commands.</summary>
 static class Shared
 {
-    /// <summary>Stockfish's think time per move (--sf-time).</summary>
-    public static TimeSpan StockfishMoveTime { get; private set; } = StockfishStrength.DefaultMoveTime;
+    /// <summary>A fixed Stockfish think time per move (--sf-time); null = Stockfish decides, up to 1 s.</summary>
+    public static TimeSpan? StockfishMoveTime { get; private set; }
 
     /// <summary>Reads and removes --stockfish-path and --sf-time, wherever they are.</summary>
     public static string[] TakeStockfishOptions(string[] args)

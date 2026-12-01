@@ -122,6 +122,9 @@ public sealed class StockfishEngine(IJSRuntime js) : IAnalysisEngine, IAsyncDisp
         try
         {
             if (Error is not null) throw new InvalidOperationException(Error);
+            // Only one legal move: no need to think.
+            var legal = position.GetLegalMoves();
+            if (legal.Count == 1) return legal[0];
             await EnsureStarted();
             foreach (var c in strength.SetupCommands()) await Send(c);
             await Command("isready", "readyok", TimeSpan.FromSeconds(10));
@@ -133,7 +136,9 @@ public sealed class StockfishEngine(IJSRuntime js) : IAnalysisEngine, IAsyncDisp
             _done = new TaskCompletionSource<PositionEval>(TaskCreationOptions.RunContinuationsAsynchronously);
             await Send($"position fen {position.ToFen()}");
             await Send(strength.GoCommand());
+            using var cap = new CancellationTokenSource(strength.StopAfter); // hard cap on thinking
             await using (cancellationToken.Register(() => _ = Send("stop")))
+            await using (cap.Token.Register(() => _ = Send("stop")))
             {
                 var eval = await _done.Task;
                 return eval.BestMove ?? throw new InvalidOperationException("Stockfish didn't give a move.");
