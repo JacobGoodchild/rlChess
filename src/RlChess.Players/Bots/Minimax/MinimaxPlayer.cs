@@ -46,7 +46,7 @@ public class MinimaxPlayer : IPlayer
         return score;
     }
 
-    public int Minimax(Position position, int depth)
+    public int Minimax(Position position, int depth, int alpha, int beta)
     {
         var moves = position.GetLegalMoves();
         Color sideToMove = position.SideToMove;
@@ -94,7 +94,7 @@ public class MinimaxPlayer : IPlayer
         {
             position.MakeMove(move);
 
-            score = Minimax(position, depth - 1);
+            score = Minimax(position, depth - 1,  alpha, beta);
 
             position.UndoMove();
 
@@ -103,6 +103,15 @@ public class MinimaxPlayer : IPlayer
                 if (score > bestScore)
                 {
                     bestScore = score; // for future move analysis - new benchmark
+                    
+                    //alpha-beta pruning - speed_____________________________________
+                    
+                    alpha = Math.Max(alpha, bestScore); //find the best score white is guarenteed
+
+                    if (alpha >= beta) //break if black has something better
+                    {
+                        break;
+                    }
                 }
             }
             else
@@ -110,6 +119,13 @@ public class MinimaxPlayer : IPlayer
                 if (score < bestScore)
                 {
                     bestScore = score;
+                    
+                    alpha = Math.Min(beta, bestScore); //find the best score black is guarenteed
+
+                    if (alpha >= beta) //break if white has something better
+                    {
+                        break;
+                    }
                 }
             }
         }
@@ -157,7 +173,7 @@ public class MinimaxPlayer : IPlayer
             }
             else //otherwise just evaluate normally
             {
-                score = Minimax(position, Depth - 1);
+                score = Minimax(position, Depth - 1, int.MinValue, int.MaxValue);
             }
             
             //now add equal move to list or clear the list and add the better move
