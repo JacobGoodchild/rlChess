@@ -131,11 +131,21 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Puzzle ratings
+        run: |
+          dotnet src/RlChess.Arena/bin/Release/net10.0/RlChess.Arena.dll puzzles | tee puzzles.txt
+          {
+            echo "## Puzzle ratings"
+            echo '```'
+            cat puzzles.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Commit the new ratings
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add src/RlChess.Web/wwwroot/ratings.json src/RlChess.Web/wwwroot/ratings-history.json
+          git add src/RlChess.Web/wwwroot/ratings.json src/RlChess.Web/wwwroot/ratings-history.json src/RlChess.Web/wwwroot/puzzle-ratings.json
           if git diff --cached --quiet; then echo "No change."; exit 0; fi
           git commit -m "Update bot ratings (automatic, after a bot change)"
           for i in 1 2 3 4; do

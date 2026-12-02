@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <None Include="Data\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\RlChess.Web\wwwroot\puzzles.tsv" Link="Data\puzzles.tsv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

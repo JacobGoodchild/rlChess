@@ -391,6 +391,23 @@ foreach (var sample in TrainingSet.Read("training-data.csv"))
 
 Nothing in rlChess uses this data by itself; it's there for when you want it.
 
+## Puzzles
+
+**For you:** the *Puzzles* page has 3,000 puzzles from the
+[lichess puzzle database](https://database.lichess.org/#puzzles) (public domain), rated 400 to 2,900.
+You get a puzzle rating that goes up when you solve one and down when you miss, and puzzles are
+picked near your rating. *Hint* shows the piece to move (no rating change), *Solution* plays it out.
+Your rating and streak are kept in your browser.
+
+**For your bots:** *Let a bot try* on the same page has a bot attempt the current puzzle, or test it
+on 100 puzzles to get its puzzle rating. In the console, with a breakdown by difficulty and theme:
+
+    dotnet run --project src/RlChess.Arena -c Release -- puzzles --bot minimax:3 --verbose
+
+Without `--bot` it tests all your bots and saves `wwwroot/puzzle-ratings.json`, shown in the Bots
+page's *Puzzles* column (this also happens automatically on GitHub after a bot change). The puzzle
+file is rebuilt with `tools/make-puzzles.py` (instructions inside).
+
 ## Using the website
 
 - **New game:** play *vs computer* (pick the opponent, its level if it has levels, and your colour),
@@ -447,4 +464,6 @@ Nothing in rlChess uses this data by itself; it's there for when you want it.
     License 2.0.
 - Sounds: wooden knocks from [Impact Sounds](https://kenney.nl/assets/impact-sounds) by
   [Kenney](https://www.kenney.nl), public domain (CC0); trimmed and mixed by `tools/make-sounds.sh`.
+- Puzzles: [lichess puzzle database](https://database.lichess.org/#puzzles), public domain (CC0).
+- Opening suite and names: [lichess chess-openings](https://github.com/lichess-org/chess-openings), CC0.
 - Perft reference numbers: [Chess Programming Wiki](https://www.chessprogramming.org/Perft_Results).

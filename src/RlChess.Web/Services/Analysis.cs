@@ -99,3 +99,45 @@ public sealed class BotRatings(HttpClient http)
         return File;
     }
 }
+
+/// <summary>The puzzle set (wwwroot/puzzles.tsv, from the lichess puzzle database), loaded once when first needed.</summary>
+public sealed class PuzzleBank(HttpClient http)
+{
+    private Task<List<Puzzle>>? _loading;
+
+    public Task<List<Puzzle>> LoadAsync() => _loading ??= Load();
+
+    private async Task<List<Puzzle>> Load()
+    {
+        try { return Puzzle.ParseAll(await http.GetStringAsync("puzzles.tsv")); }
+        catch (Exception) { _loading = null; return []; }
+    }
+
+    private Task<PuzzleRatings>? _ratings;
+
+    /// <summary>Your bots' puzzle ratings from the Arena's puzzles command (wwwroot/puzzle-ratings.json).</summary>
+    public Task<PuzzleRatings> BotRatingsAsync() => _ratings ??= LoadRatings();
+
+    private async Task<PuzzleRatings> LoadRatings()
+    {
+        try { return PuzzleRatings.Parse(await http.GetStringAsync("puzzle-ratings.json")); }
+        catch (Exception) { return new PuzzleRatings([]); }
+    }
+}
+
+public sealed record PuzzleRatings(IReadOnlyList<PuzzleRatings.Row> Players)
+{
+    public sealed record Row(string Spec, string Name, double Rating, double Margin, int Tried, int Solved);
+
+    public Row? Find(string spec) => Players.FirstOrDefault(p => string.Equals(p.Spec, spec, StringComparison.OrdinalIgnoreCase));
+
+    public static PuzzleRatings Parse(string json)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var rows = new List<Row>();
+        foreach (var p in doc.RootElement.GetProperty("players").EnumerateArray())
+            rows.Add(new Row(p.GetProperty("spec").GetString() ?? "", p.GetProperty("name").GetString() ?? "",
+                p.GetProperty("rating").GetDouble(), p.GetProperty("margin").GetDouble(), p.GetProperty("tried").GetInt32(), p.GetProperty("solved").GetInt32()));
+        return new PuzzleRatings(rows);
+    }
+}

@@ -1,0 +1,46 @@
+{
+  "updated": "2026-12-02",
+  "puzzles": 600,
+  "players": [
+    {
+      "spec": "greedy",
+      "name": "Greedy",
+      "rating": 909,
+      "margin": 54,
+      "tried": 600,
+      "solved": 123
+    },
+    {
+      "spec": "greedy-v1",
+      "name": "Greedy v1",
+      "rating": 574,
+      "margin": 62,
+      "tried": 600,
+      "solved": 53
+    },
+    {
+      "spec": "greedy-v2",
+      "name": "Greedy v2",
+      "rating": 965,
+      "margin": 53,
+      "tried": 600,
+      "solved": 136
+    },
+    {
+      "spec": "minimax:2",
+      "name": "Minimax (level 2)",
+      "rating": 1210,
+      "margin": 53,
+      "tried": 600,
+      "solved": 194
+    },
+    {
+      "spec": "minimax-v1:2",
+      "name": "Minimax v1 (level 2)",
+      "rating": 1189,
+      "margin": 53,
+      "tried": 600,
+      "solved": 189
+    }
+  ]
+}

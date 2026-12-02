@@ -16,6 +16,7 @@ builder.Services.AddScoped<AppState>();
 builder.Services.AddScoped<Analysis>();
 builder.Services.AddScoped<Openings>();
 builder.Services.AddScoped<BotRatings>();
+builder.Services.AddScoped<PuzzleBank>();
 builder.Services.AddSingleton<StockfishPool>();
 
 var host = builder.Build();

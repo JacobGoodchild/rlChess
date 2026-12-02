@@ -1,0 +1,434 @@
+@page "/puzzles"
+@using RlChess.Players
+@using RlChess.Web.Game
+@inject Prefs Prefs
+@inject PuzzleBank Bank
+
+<PageTitle>Puzzles · rlChess</PageTitle>
+
+<TopBar />
+
+<main class="game puzzles">
+    <section class="board-col">
+        <ChessBoard Pieces="_tracker.Pieces"
+                    Orientation="_orientation"
+                    LastMove="_lastMove"
+                    CheckSquare="CheckSquare"
+                    Selected="_selected"
+                    Dests="_dests"
+                    MovableColor="MovableColor"
+                    Animate="true"
+                    PositionKey="_positionKey"
+                    PromotionSquare="@(_pendingPromotion?.To ?? -1)"
+                    PromotionColor="@(_attempt?.Puzzle.Solver ?? Color.White)"
+                    OnPromotion="OnPromotion"
+                    OnSquareDownCallback="OnSquareDown"
+                    OnSquareUpCallback="OnSquareUp" />
+    </section>
+
+    <aside class="side">
+        <div class="panel puzzle-panel">
+            <div class="pz-head">
+                <h1>Puzzles</h1>
+                <div class="pz-rating" title="Your puzzle rating: it goes up when you solve puzzles and down when you miss them, more for surprising results.">
+                    <span class="pz-num">@_rating.ToString("0")</span>
+                    @if (_lastChange is double ch) { <span class="pz-change @(ch >= 0 ? "up" : "down")">@ch.ToString("+0;−0")</span> }
+                </div>
+            </div>
+            <div class="pz-stats">@_done solved or tried · streak @_streak @if (_best > 0) { <span>· best @_best</span> }</div>
+
+            @if (_attempt is null)
+            {
+                <p class="note">@(_error ?? "Loading puzzles…")</p>
+            }
+            else
+            {
+                var p = _attempt.Puzzle;
+                <div class="pz-status @_status.ToString().ToLowerInvariant()">
+                    @switch (_status)
+                    {
+                        case Status.Solving:
+                            <span class="side-dot @(p.Solver == Color.White ? "white" : "black")"></span>
+                            <b>Your turn.</b> <span>Find the best move for @(p.Solver == Color.White ? "White" : "Black").</span>
+                            break;
+                        case Status.Correct:
+                            <b>Good move!</b> <span>Keep going.</span>
+                            break;
+                        case Status.Solved:
+                            <b>Solved!</b> <span>@(_helped ? "(with help, so no rating change)" : "")</span>
+                            break;
+                        case Status.Wrong:
+                            <b>Not the move.</b> <span>Try again, or see the solution.</span>
+                            break;
+                        case Status.Shown:
+                            <b>Solution shown.</b>
+                            break;
+                    }
+                </div>
+                <div class="pz-meta">
+                    Puzzle rated <b>@p.Rating</b>@(" ")
+                    @if (_status is Status.Solved or Status.Shown || _revealThemes)
+                    {
+                        <span> · @string.Join(", ", p.Themes.Take(4).Select(Puzzle.ThemeName))</span>
+                    }
+                    else
+                    {
+                        <button class="linkish" @onclick="() => _revealThemes = true">show theme</button>
+                    }
+                </div>
+
+                <div class="control-row">
+                    @if (_status is Status.Solved or Status.Shown)
+                    {
+                        <button class="btn primary" @onclick="NextPuzzle">Next puzzle</button>
+                        <button class="btn" @onclick="Retry">Try again</button>
+                    }
+                    else
+                    {
+                        <button class="btn" @onclick="Hint" disabled="@(_status == Status.Wrong)" title="Highlights the piece to move (no rating change for this puzzle)">Hint</button>
+                        <button class="btn" @onclick="ShowSolution">Solution</button>
+                        <button class="btn" @onclick="Skip" title="Skip (counts as a miss)">Skip</button>
+                    }
+                </div>
+                <div class="pz-links">
+                    <a href="@p.LichessUrl" target="_blank" rel="noopener">Puzzle @p.Id on lichess</a>
+                    <button class="linkish" @onclick="() => _orientation = _orientation.Opponent()">flip board</button>
+                </div>
+            }
+        </div>
+
+        <details class="panel pz-bots" open="@_botsOpen" @ontoggle="e => _botsOpen = !_botsOpen">
+            <summary>Let a bot try</summary>
+            <div class="chips-row">
+                @foreach (var e in BotChoices)
+                {
+                    <button class="chip small @(e.Id == _botId ? "chosen" : "")" @onclick="() => _botId = e.Id">@e.FullName</button>
+                }
+            </div>
+            @if (PlayerRegistry.Find(_botId)?.Levels is { } range)
+            {
+                <label class="level-row">
+                    <span class="level-label">@(char.ToUpperInvariant(range.Word[0]) + range.Word[1..]) <b>@(_botLevel ?? range.Default)</b></span>
+                    <input type="range" min="@range.Min" max="@range.Max" value="@(_botLevel ?? range.Default)" @oninput="e => _botLevel = int.Parse(e.Value!.ToString()!)" />
+                </label>
+            }
+            <div class="control-row">
+                <button class="btn" disabled="@(_attempt is null || _botBusy)" @onclick="BotTryThis">This puzzle</button>
+                <button class="btn" disabled="@_botBusy" @onclick="BotTest">Test on @TestSize puzzles</button>
+            </div>
+            @if (_botMessage is not null) { <p class="note">@((MarkupString)_botMessage)</p> }
+        </details>
+
+        <p class="note credit">Puzzles from the <a href="https://database.lichess.org/#puzzles" target="_blank" rel="noopener">lichess puzzle database</a> (public domain).</p>
+    </aside>
+</main>
+
+@code {
+    private enum Status { Solving, Correct, Solved, Wrong, Shown }
+
+    private const int TestSize = 100;
+    private readonly PieceTracker _tracker = new();
+    private PuzzleAttempt? _attempt;
+    private Status _status;
+    private Color _orientation = Color.White;
+    private Move? _lastMove;
+    private int _selected = -1;
+    private HashSet<int>? _dests;
+    private (int From, int To)? _pendingPromotion;
+    private int _positionKey;
+    private bool _clickedSelected, _helped, _revealThemes, _counted;
+    private double _rating = PuzzleRating.Start;
+    private double? _lastChange;
+    private int _done, _streak, _best;
+    private readonly List<string> _seen = new();
+    private string? _error;
+    private readonly Random _rng = new();
+
+    private bool _botsOpen, _botBusy;
+    private string _botId = "minimax";
+    private int? _botLevel;
+    private string? _botMessage;
+
+    private IEnumerable<PlayerRegistry.Entry> BotChoices => PlayerRegistry.OwnBots.Where(e => e.Id != "random");
+
+    private Color? MovableColor => _attempt is { Over: false } a && _status is Status.Solving or Status.Correct or Status.Wrong && _pendingPromotion is null
+        ? a.Puzzle.Solver : null;
+
+    private int CheckSquare => _attempt?.Position is { IsInCheck: true } pos ? pos.KingSquare(pos.SideToMove) : -1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!BotChoices.Any(e => e.Id == _botId)) _botId = BotChoices.FirstOrDefault()?.Id ?? "";
+        await Prefs.LoadAsync();
+        if (double.TryParse(await Prefs.Get("puzzle.rating"), System.Globalization.CultureInfo.InvariantCulture, out var r)) _rating = r;
+        int.TryParse(await Prefs.Get("puzzle.done"), out _done);
+        int.TryParse(await Prefs.Get("puzzle.streak"), out _streak);
+        int.TryParse(await Prefs.Get("puzzle.best"), out _best);
+        if (await Prefs.Get("puzzle.seen") is { Length: > 0 } seen) _seen.AddRange(seen.Split(','));
+        var all = await Bank.LoadAsync();
+        if (all.Count == 0) { _error = "Couldn't load the puzzles."; return; }
+        await NextPuzzle();
+    }
+
+    private async Task NextPuzzle()
+    {
+        var all = await Bank.LoadAsync();
+        Puzzle? pick = null;
+        for (int width = 75; pick is null && width < 4000; width *= 2)
+        {
+            var near = all.Where(p => Math.Abs(p.Rating - _rating) <= width && !_seen.Contains(p.Id)).ToList();
+            if (near.Count > 0) pick = near[_rng.Next(near.Count)];
+        }
+        pick ??= all[_rng.Next(all.Count)];
+        _seen.Add(pick.Id);
+        if (_seen.Count > 300) _seen.RemoveRange(0, _seen.Count - 300);
+        await Prefs.Set("puzzle.seen", string.Join(',', _seen));
+        await Load(pick);
+    }
+
+    private async Task Load(Puzzle puzzle)
+    {
+        _helped = _revealThemes = _counted = false;
+        _lastChange = null;
+        _botMessage = _botMessage is not null && _botMessage.StartsWith("Tested") ? _botMessage : null;
+        ClearSelection();
+        _orientation = puzzle.Solver;
+        // Show the position before the opponent's move, then play it.
+        var before = Position.FromFen(puzzle.Fen);
+        _tracker.Reset(before);
+        _lastMove = null;
+        _attempt = null;
+        _status = Status.Solving;
+        _positionKey++;
+        StateHasChanged();
+        await Task.Delay(500);
+        var setup = Notation.ParseUci(before, puzzle.Moves[0]);
+        _tracker.Apply(before, setup);
+        _lastMove = setup;
+        _attempt = new PuzzleAttempt(puzzle);
+        _positionKey++;
+        await Sound(before, setup);
+    }
+
+    private async Task Retry()
+    {
+        if (_attempt is null) return;
+        var p = _attempt.Puzzle;
+        await Load(p);
+        _helped = true; // a retry never changes the rating
+        _counted = true;
+    }
+
+    private Task Sound(Position before, Move m)
+    {
+        var after = before.Clone();
+        after.MakeMove(m);
+        return Prefs.PlaySound(after.IsInCheck ? "check" : m.IsCapture ? "capture" : "move");
+    }
+
+    private void ClearSelection() { _selected = -1; _dests = null; }
+
+    private void OnSquareDown(int sq)
+    {
+        _clickedSelected = false;
+        if (MovableColor is not Color mine || _attempt is null) { ClearSelection(); return; }
+        if (_selected >= 0 && _dests!.Contains(sq)) { _ = TryMove(_selected, sq); return; }
+        if (_attempt.Position[sq].IsColor(mine))
+        {
+            _clickedSelected = _selected == sq;
+            _selected = sq;
+            _dests = _attempt.Position.GetLegalMoves().Where(m => m.From == sq).Select(m => m.To).ToHashSet();
+        }
+        else ClearSelection();
+    }
+
+    private void OnSquareUp((int From, int To, bool Dragged) e)
+    {
+        if (e.Dragged)
+        {
+            if (e.To >= 0 && e.To != e.From && _selected == e.From && _dests!.Contains(e.To)) _ = TryMove(e.From, e.To);
+        }
+        else if (_clickedSelected && e.From == _selected) ClearSelection();
+        _clickedSelected = false;
+    }
+
+    private async Task TryMove(int from, int to)
+    {
+        if (_attempt is null) return;
+        var candidates = _attempt.Position.GetLegalMoves().Where(m => m.From == from && m.To == to).ToList();
+        if (candidates.Count == 0) return;
+        ClearSelection();
+        if (candidates.Any(m => m.IsPromotion)) { _pendingPromotion = (from, to); StateHasChanged(); return; }
+        await Submit(candidates[0]);
+    }
+
+    private async Task OnPromotion(PieceType type)
+    {
+        if (_pendingPromotion is not { } pp || _attempt is null) return;
+        _pendingPromotion = null;
+        if (type == PieceType.None) return;
+        if (_attempt.Position.TryFindLegalMove(pp.From, pp.To, type, out var m)) await Submit(m);
+    }
+
+    private async Task Submit(Move move)
+    {
+        var a = _attempt!;
+        var before = a.Position.Clone();
+        // A wrong move isn't played: you can try again (the first miss counts against the rating).
+        if (!a.IsRight(move))
+        {
+            _status = Status.Wrong;
+            await Prefs.PlaySound("gameover");
+            await Count(false);
+            _positionKey++;
+            return;
+        }
+        var (verdict, reply) = a.Play(move);
+        _tracker.Apply(before, move);
+        _lastMove = move;
+        _positionKey++;
+        await Sound(before, move);
+        if (verdict == PuzzleAttempt.Verdict.Solved)
+        {
+            _status = Status.Solved;
+            await Count(true);
+            return;
+        }
+        _status = Status.Correct;
+        StateHasChanged();
+        await Task.Delay(450);
+        var mid = before.Clone();
+        mid.MakeMove(move);
+        _tracker.Apply(mid, reply!.Value);
+        _lastMove = reply;
+        _positionKey++;
+        await Sound(mid, reply.Value);
+        StateHasChanged();
+    }
+
+    /// <summary>Updates the rating once per puzzle: a clean solve or the first miss.</summary>
+    private async Task Count(bool solved)
+    {
+        if (_counted || _attempt is null) return;
+        _counted = true;
+        if (_helped) return;
+        double before = _rating;
+        _rating = PuzzleRating.Update(_rating, _done, _attempt.Puzzle.Rating, solved);
+        _lastChange = _rating - before;
+        _done++;
+        _streak = solved ? _streak + 1 : 0;
+        _best = Math.Max(_best, _streak);
+        await Prefs.Set("puzzle.rating", _rating.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+        await Prefs.Set("puzzle.done", _done.ToString());
+        await Prefs.Set("puzzle.streak", _streak.ToString());
+        await Prefs.Set("puzzle.best", _best.ToString());
+    }
+
+    private void Hint()
+    {
+        if (_attempt is not { Over: false } a) return;
+        _helped = true;
+        var m = a.Expected;
+        _selected = m.From;
+        _dests = a.Position.GetLegalMoves().Where(x => x.From == m.From).Select(x => x.To).ToHashSet();
+    }
+
+    private async Task Skip()
+    {
+        await Count(false);
+        await NextPuzzle();
+    }
+
+    private async Task ShowSolution()
+    {
+        if (_attempt is not { } a) return;
+        await Count(false);
+        _helped = true;
+        ClearSelection();
+        _status = Status.Shown;
+        while (!a.Over)
+        {
+            var before = a.Position.Clone();
+            var m = a.Expected;
+            var (_, reply) = a.Play(m);
+            _tracker.Apply(before, m);
+            _lastMove = m;
+            _positionKey++;
+            await Sound(before, m);
+            StateHasChanged();
+            await Task.Delay(700);
+            if (reply is { } r)
+            {
+                var mid = before.Clone(); mid.MakeMove(m);
+                _tracker.Apply(mid, r);
+                _lastMove = r;
+                _positionKey++;
+                await Sound(mid, r);
+                StateHasChanged();
+                await Task.Delay(700);
+            }
+        }
+    }
+
+    private int? BotLevel => PlayerRegistry.Find(_botId)?.Levels is { } range ? (_botLevel ?? range.Default) : null;
+
+    private async Task BotTryThis()
+    {
+        if (_attempt is null || PlayerRegistry.Find(_botId) is not { } entry) return;
+        _botBusy = true;
+        _botMessage = $"{entry.Label(BotLevel)} is thinking…";
+        StateHasChanged();
+        await Task.Delay(30);
+        var puzzle = _attempt.Puzzle;
+        var player = entry.CreatePlayer(BotLevel);
+        var tryIt = new PuzzleAttempt(puzzle);
+        var moves = new List<string>();
+        try
+        {
+            while (!tryIt.Over)
+            {
+                var m = player.ChooseMove(tryIt.Position.Clone());
+                moves.Add(Notation.ToSan(tryIt.Position, m));
+                if (!tryIt.Position.IsLegal(m)) break;
+                tryIt.Play(m);
+                await Task.Delay(1);
+            }
+        }
+        finally { (player as IDisposable)?.Dispose(); }
+        _botMessage = tryIt.Solved
+            ? $"<b>{entry.Label(BotLevel)} solved it</b>: {string.Join(", ", moves)}."
+            : $"<b>{entry.Label(BotLevel)} missed it</b>: it played {moves.LastOrDefault()}" +
+              (moves.Count > 1 ? $" (after {string.Join(", ", moves.SkipLast(1))})" : "") + ".";
+        _botBusy = false;
+    }
+
+    private async Task BotTest()
+    {
+        if (PlayerRegistry.Find(_botId) is not { } entry) return;
+        _botBusy = true;
+        var all = await Bank.LoadAsync();
+        var set = all.OrderBy(p => p.Rating).Where((_, i) => i % Math.Max(1, all.Count / TestSize) == 0).Take(TestSize).ToList();
+        var results = new List<(int, bool)>();
+        var player = entry.CreatePlayer(BotLevel);
+        try
+        {
+            foreach (var p in set)
+            {
+                bool ok;
+                try { ok = PuzzleAttempt.Try(p, player); } catch (Exception) { ok = false; }
+                results.Add((p.Rating, ok));
+                if (results.Count % 5 == 0)
+                {
+                    _botMessage = $"{entry.Label(BotLevel)}: {results.Count}/{set.Count} puzzles, {results.Count(r => r.Item2)} solved…";
+                    StateHasChanged();
+                    await Task.Delay(1);
+                }
+            }
+        }
+        finally { (player as IDisposable)?.Dispose(); }
+        var (rating, margin) = PuzzleRating.Estimate(results);
+        _botMessage = $"Tested: <b>{entry.Label(BotLevel)}</b> solved {results.Count(r => r.Item2)} of {set.Count} puzzles (rated {set.First().Rating}–{set.Last().Rating}): " +
+                      $"puzzle rating about <b>{rating:0}</b> ± {margin:0}.";
+        _botBusy = false;
+    }
+}

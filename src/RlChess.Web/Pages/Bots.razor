@@ -1,6 +1,7 @@
 @page "/bots"
 @using RlChess.Players
 @inject BotRatings Ratings
+@inject PuzzleBank Puzzles
 
 <PageTitle>Your bots · rlChess</PageTitle>
 
@@ -32,7 +33,7 @@
     {
         <section class="panel bots-table-panel">
             <table class="bots-table">
-                <thead><tr><th></th><th>Bot</th><th class="n">Rating</th><th class="n">±</th><th class="n">Games</th><th class="n">Change</th></tr></thead>
+                <thead><tr><th></th><th>Bot</th><th class="n">Rating</th><th class="n">±</th><th class="n">Games</th><th class="n">Change</th><th class="n" title="Puzzle rating: how good it is at tactics (lichess puzzles, easy to very hard)">Puzzles</th></tr></thead>
                 <tbody>
                     @foreach (var row in _file.Players)
                     {
@@ -45,11 +46,12 @@
                             <td class="n">@(row.Margin <= 0 ? "fixed" : row.Margin.ToString("0"))</td>
                             <td class="n">@row.Games</td>
                             <td class="n @(change > 0 ? "up" : change < 0 ? "down" : "")">@(change is double d ? d.ToString("+0;−0;0") : "")</td>
+                            <td class="n" title="@(_puzzles?.Find(row.Spec) is { } pz ? $"Solved {pz.Solved} of {pz.Tried} puzzles (± {pz.Margin:0})" : "")">@(_puzzles?.Find(row.Spec)?.Rating.ToString("0") ?? "")</td>
                         </tr>
                     }
                 </tbody>
             </table>
-            <p class="note">± is a rough 95% range: it shrinks with more games. "Change" is since the previous run on the same scale.</p>
+            <p class="note">± is a rough 95% range: it shrinks with more games. "Change" is since the previous run on the same scale. "Puzzles" is the bot's puzzle rating: try it yourself on the <a href="puzzles">Puzzles</a> page.</p>
         </section>
 
         <section class="panel bots-chart-panel">
@@ -74,8 +76,9 @@
         <section class="panel how-panel">
             <div class="panel-title">Updating these numbers</div>
             <p>On your computer, from the rlChess folder (with Stockfish installed: <code>sudo apt install stockfish</code>):</p>
-            <pre>dotnet run --project src/RlChess.Arena -c Release -- ratings --games 20</pre>
-            <p>Then commit and push: the website and this chart update by themselves.</p>
+            <pre>dotnet run --project src/RlChess.Arena -c Release -- ratings --games 20
+dotnet run --project src/RlChess.Arena -c Release -- puzzles</pre>
+            <p>Then commit and push: the website and this chart update by themselves. They also update automatically on GitHub whenever you push a change to a bot.</p>
         </section>
     }
 </main>
@@ -83,6 +86,7 @@
 @code {
     private RatingsFile? _file;
     private RatingsHistory _history = new();
+    private PuzzleRatings? _puzzles;
 
     // The chart's categorical palette (fixed order, colour follows the bot, never its rank).
     private static readonly string[] Palette = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
@@ -91,6 +95,7 @@
     {
         _file = await Ratings.LoadAsync();
         _history = await Ratings.HistoryAsync();
+        _puzzles = await Puzzles.BotRatingsAsync();
     }
 
     private string AnchorText => string.Join(", ", (_file?.Anchor ?? "").Split(',').Select(a => a.Replace("stockfish:", "Stockfish ")));
