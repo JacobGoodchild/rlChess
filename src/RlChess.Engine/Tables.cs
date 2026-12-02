@@ -103,3 +103,65 @@ internal static class Zobrist
         BlackToMove = Next();
     }
 }
+
+/// <summary>
+/// The same tables as bitboards (a 64-bit number with one bit per square, a1 = bit 0), used by the
+/// fast move generator: "which squares does a knight on e4 attack" is a single number.
+/// </summary>
+internal static class Bitboards
+{
+    public static readonly ulong[] Knight = new ulong[64];
+    public static readonly ulong[] King = new ulong[64];
+    public static readonly ulong[] PawnAttacks = new ulong[2 * 64];
+    public static readonly ulong[] Rays = new ulong[8 * 64];
+    /// <summary>Squares strictly between two squares on a line (empty if not on a line).</summary>
+    public static readonly ulong[] Between = new ulong[64 * 64];
+    /// <summary>The whole line (edge to edge) through two squares (empty if not on a line).</summary>
+    public static readonly ulong[] Line = new ulong[64 * 64];
+
+    static Bitboards()
+    {
+        for (int sq = 0; sq < 64; sq++)
+        {
+            foreach (int t in Tables.KnightMoves[sq]) Knight[sq] |= 1UL << t;
+            foreach (int t in Tables.KingMoves[sq]) King[sq] |= 1UL << t;
+            for (int c = 0; c < 2; c++)
+                foreach (int t in Tables.PawnAttacks[c, sq]) PawnAttacks[c * 64 + sq] |= 1UL << t;
+            for (int d = 0; d < 8; d++)
+                foreach (int t in Tables.Rays[d, sq]) Rays[d * 64 + sq] |= 1UL << t;
+        }
+        for (int a = 0; a < 64; a++)
+            for (int d = 0; d < 8; d++)
+            {
+                ulong between = 0;
+                ulong line = Rays[d * 64 + a] | Rays[Opposite(d) * 64 + a] | (1UL << a);
+                foreach (int b in Tables.Rays[d, a])
+                {
+                    Between[a * 64 + b] = between;
+                    Line[a * 64 + b] = line;
+                    between |= 1UL << b;
+                }
+            }
+    }
+
+    /// <summary>The direction pointing the other way (directions as in <see cref="Tables.Rays"/>).</summary>
+    private static int Opposite(int d) => d < 4 ? d ^ 1 : 11 - d;
+
+    // Directions 0 (north), 2 (east), 4 (north-east), 6 (north-west) go up in square number.
+    private static ulong Slide(int sq, ulong occupied, int d)
+    {
+        ulong ray = Rays[d * 64 + sq];
+        ulong blockers = ray & occupied;
+        if (blockers == 0) return ray;
+        int first = (d & 1) == 0
+            ? System.Numerics.BitOperations.TrailingZeroCount(blockers)
+            : 63 - System.Numerics.BitOperations.LeadingZeroCount(blockers);
+        return ray ^ Rays[d * 64 + first];
+    }
+
+    public static ulong Rook(int sq, ulong occupied) =>
+        Slide(sq, occupied, 0) | Slide(sq, occupied, 1) | Slide(sq, occupied, 2) | Slide(sq, occupied, 3);
+
+    public static ulong Bishop(int sq, ulong occupied) =>
+        Slide(sq, occupied, 4) | Slide(sq, occupied, 5) | Slide(sq, occupied, 6) | Slide(sq, occupied, 7);
+}

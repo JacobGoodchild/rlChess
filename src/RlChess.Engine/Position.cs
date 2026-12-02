@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text;
 
 namespace RlChess.Engine;
@@ -30,6 +31,10 @@ public sealed class Position
 
     private readonly Piece[] _board = new Piece[64];
     private readonly int[] _kingSquare = new int[2];
+    // Bitboards (one bit per square, a1 = bit 0) kept alongside the board for speed:
+    // one per piece (indexed by the Piece value) and one per colour.
+    private readonly ulong[] _pieces = new ulong[16];
+    private readonly ulong[] _colors = new ulong[2];
     private UndoInfo[] _history = new UndoInfo[256];
     private int _historyCount;
 
@@ -76,6 +81,8 @@ public sealed class Position
     {
         Array.Copy(other._board, _board, 64);
         Array.Copy(other._kingSquare, _kingSquare, 2);
+        Array.Copy(other._pieces, _pieces, 16);
+        Array.Copy(other._colors, _colors, 2);
         _history = (UndoInfo[])other._history.Clone();
         _historyCount = other._historyCount;
         SideToMove = other.SideToMove;
@@ -99,6 +106,8 @@ public sealed class Position
         if (parts.Length < 4) throw new FormatException("FEN needs at least 4 fields.");
 
         Array.Clear(_board);
+        Array.Clear(_pieces);
+        Array.Clear(_colors);
         _kingSquare[0] = _kingSquare[1] = Square.None;
         _historyCount = 0;
 
@@ -113,6 +122,8 @@ public sealed class Position
                 var p = PieceExtensions.PieceFromFenChar(ch);
                 if (p == Piece.None || file > 7) throw new FormatException($"Bad FEN board: '{rows[r]}'.");
                 _board[Square.At(file, rank)] = p;
+                _pieces[(int)p] |= 1UL << Square.At(file, rank);
+                _colors[(int)p.Color()] |= 1UL << Square.At(file, rank);
                 if (p.Type() == PieceType.King)
                 {
                     if (_kingSquare[(int)p.Color()] != Square.None) throw new FormatException("FEN has two kings of one colour.");
@@ -253,45 +264,91 @@ public sealed class Position
         return h;
     }
 
+    // ------------------------------------------------------------------ Bitboards
+
+    /// <summary>
+    /// The squares holding <paramref name="piece"/>, as a bitboard: a 64-bit number with bit n set when
+    /// square n (a1 = 0, h8 = 63) holds it. Count them with <c>BitOperations.PopCount</c>.
+    /// </summary>
+    public ulong PieceBitboard(Piece piece) => _pieces[(int)piece];
+
+    /// <summary>The squares holding pieces of colour <paramref name="c"/>, as a bitboard.</summary>
+    public ulong ColorBitboard(Color c) => _colors[(int)c];
+
+    /// <summary>All occupied squares, as a bitboard.</summary>
+    public ulong Occupied => _colors[0] | _colors[1];
+
+    /// <summary>How many pieces of this kind are on the board (e.g. for counting material).</summary>
+    public int Count(Piece piece) => BitOperations.PopCount(_pieces[(int)piece]);
+
+    /// <summary>The squares a piece standing on <paramref name="sq"/> attacks (with the board as it is), as a bitboard.</summary>
+    public ulong AttacksFrom(int sq)
+    {
+        var p = _board[sq];
+        return p.Type() switch
+        {
+            PieceType.Pawn => Bitboards.PawnAttacks[((int)p.Color()) * 64 + sq],
+            PieceType.Knight => Bitboards.Knight[sq],
+            PieceType.Bishop => Bitboards.Bishop(sq, Occupied),
+            PieceType.Rook => Bitboards.Rook(sq, Occupied),
+            PieceType.Queen => Bitboards.Rook(sq, Occupied) | Bitboards.Bishop(sq, Occupied),
+            PieceType.King => Bitboards.King[sq],
+            _ => 0,
+        };
+    }
+
+    /// <summary>The pieces of colour <paramref name="by"/> attacking <paramref name="sq"/>, as a bitboard.</summary>
+    public ulong AttackersTo(int sq, Color by) => AttackersTo(sq, by, Occupied);
+
+    private ulong AttackersTo(int sq, Color by, ulong occupied)
+    {
+        int c = (int)by << 3;
+        var pc = _pieces;
+        ulong queens = pc[c | (int)PieceType.Queen];
+        return (Bitboards.PawnAttacks[((int)by ^ 1) * 64 + sq] & pc[c | (int)PieceType.Pawn])
+             | (Bitboards.Knight[sq] & pc[c | (int)PieceType.Knight])
+             | (Bitboards.King[sq] & pc[c | (int)PieceType.King])
+             | (Bitboards.Rook(sq, occupied) & (pc[c | (int)PieceType.Rook] | queens))
+             | (Bitboards.Bishop(sq, occupied) & (pc[c | (int)PieceType.Bishop] | queens));
+    }
+
+    private bool IsAttacked(int sq, Color by, ulong occupied)
+    {
+        int c = (int)by << 3;
+        var pc = _pieces;
+        if ((Bitboards.PawnAttacks[((int)by ^ 1) * 64 + sq] & pc[c | (int)PieceType.Pawn]) != 0) return true;
+        if ((Bitboards.Knight[sq] & pc[c | (int)PieceType.Knight]) != 0) return true;
+        if ((Bitboards.King[sq] & pc[c | (int)PieceType.King]) != 0) return true;
+        ulong queens = pc[c | (int)PieceType.Queen];
+        ulong rq = pc[c | (int)PieceType.Rook] | queens;
+        if (rq != 0 && (Bitboards.Rook(sq, occupied) & rq) != 0) return true;
+        ulong bq = pc[c | (int)PieceType.Bishop] | queens;
+        return bq != 0 && (Bitboards.Bishop(sq, occupied) & bq) != 0;
+    }
+
+    private void Put(int sq, Piece p)
+    {
+        _board[sq] = p;
+        ulong bit = 1UL << sq;
+        _pieces[(int)p] |= bit;
+        _colors[(int)p >> 3] |= bit;
+    }
+
+    private void Remove(int sq, Piece p)
+    {
+        _board[sq] = Piece.None;
+        ulong bit = ~(1UL << sq);
+        _pieces[(int)p] &= bit;
+        _colors[(int)p >> 3] &= bit;
+    }
+
     // ------------------------------------------------------------------ Attacks
 
     /// <summary>Is <paramref name="sq"/> attacked by any piece of colour <paramref name="by"/>?</summary>
-    public bool IsSquareAttacked(int sq, Color by)
-    {
-        var b = _board;
-
-        // Pawns: look "backwards" from the square to where an attacking pawn would stand.
-        var pawn = PieceType.Pawn.Of(by);
-        foreach (int from in Tables.PawnAttacks[(int)by.Opponent(), sq])
-            if (b[from] == pawn) return true;
-
-        var knight = PieceType.Knight.Of(by);
-        foreach (int from in Tables.KnightMoves[sq])
-            if (b[from] == knight) return true;
-
-        var king = PieceType.King.Of(by);
-        foreach (int from in Tables.KingMoves[sq])
-            if (b[from] == king) return true;
-
-        var queen = PieceType.Queen.Of(by);
-        var rook = PieceType.Rook.Of(by);
-        var bishop = PieceType.Bishop.Of(by);
-        for (int dir = 0; dir < 8; dir++)
-        {
-            var straightAttacker = dir < 4 ? rook : bishop;
-            foreach (int s in Tables.Rays[dir, sq])
-            {
-                var p = b[s];
-                if (p == Piece.None) continue;
-                if (p == queen || p == straightAttacker) return true;
-                break;
-            }
-        }
-        return false;
-    }
+    public bool IsSquareAttacked(int sq, Color by) => IsAttacked(sq, by, Occupied);
 
     /// <summary>Is the side to move in check?</summary>
-    public bool IsInCheck => IsSquareAttacked(_kingSquare[(int)SideToMove], SideToMove.Opponent());
+    public bool IsInCheck => IsAttacked(_kingSquare[(int)SideToMove], SideToMove.Opponent(), Occupied);
 
     // ------------------------------------------------------------------ Move generation
 
@@ -301,7 +358,8 @@ public sealed class Position
         Span<Move> buffer = stackalloc Move[MaxMoves];
         int n = GenerateLegalMoves(buffer);
         var list = new List<Move>(n);
-        for (int i = 0; i < n; i++) list.Add(buffer[i]);
+        System.Runtime.InteropServices.CollectionsMarshal.SetCount(list, n);
+        buffer[..n].CopyTo(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list));
         return list;
     }
 
@@ -312,13 +370,11 @@ public sealed class Position
     public int GenerateLegalMoves(Span<Move> moves)
     {
         int n = GeneratePseudoLegalMoves(moves);
-        var us = SideToMove;
-        bool inCheck = IsInCheck;
-        ulong pinned = PinnedPieces(us);
+        var ctx = new LegalityContext(this);
         int legal = 0;
         for (int i = 0; i < n; i++)
         {
-            if (IsPseudoLegalMoveLegal(moves[i], us, inCheck, pinned)) moves[legal++] = moves[i];
+            if (IsLegalPseudoMove(moves[i], in ctx)) moves[legal++] = moves[i];
         }
         return legal;
     }
@@ -326,57 +382,83 @@ public sealed class Position
     /// <summary>True if the side to move has at least one legal move.</summary>
     public bool HasLegalMoves()
     {
+        var ctx = new LegalityContext(this);
+        // Quick answers first (bots ask this after almost every move): can the king step somewhere safe?
+        ulong kingTargets = Bitboards.King[ctx.King] & ~_colors[(int)ctx.Us];
+        while (kingTargets != 0)
+        {
+            int to = BitOperations.TrailingZeroCount(kingTargets); kingTargets &= kingTargets - 1;
+            if (!IsAttacked(to, ctx.Us.Opponent(), ctx.Occupied ^ (1UL << ctx.King))) return true;
+        }
+        if (ctx.CheckMask == 0) return false; // double check and the king can't move: checkmate
         Span<Move> moves = stackalloc Move[MaxMoves];
         int n = GeneratePseudoLegalMoves(moves);
-        var us = SideToMove;
-        bool inCheck = IsInCheck;
-        ulong pinned = PinnedPieces(us);
         for (int i = 0; i < n; i++)
         {
-            if (IsPseudoLegalMoveLegal(moves[i], us, inCheck, pinned)) return true;
+            if (IsLegalPseudoMove(moves[i], in ctx)) return true;
         }
         return false;
     }
 
-    /// <summary>
-    /// Does this pseudo-legal move leave our king safe? Shortcut: when we're not in check, a move by
-    /// a piece that isn't the king, isn't pinned and isn't en passant can't expose the king, so it's
-    /// legal without trying it. Everything else is played on the board and checked.
-    /// </summary>
-    private bool IsPseudoLegalMoveLegal(Move m, Color us, bool inCheck, ulong pinned)
+    /// <summary>What the legality test needs to know about the position, worked out once per move list.</summary>
+    private readonly struct LegalityContext
     {
-        if (!inCheck && !m.IsEnPassant && m.From != _kingSquare[(int)us] && (pinned & (1UL << m.From)) == 0)
-            return true;
-        MakeMoveInternal(m, updateHash: false);
-        bool ok = !IsSquareAttacked(_kingSquare[(int)us], us.Opponent());
-        UnmakeMoveInternal();
-        return ok;
+        public readonly Color Us;
+        public readonly int King;
+        public readonly ulong Checkers, Pinned, Occupied;
+        /// <summary>Where a non-king move must land when in check: capture the checker or block it.</summary>
+        public readonly ulong CheckMask;
+
+        public LegalityContext(Position p)
+        {
+            Us = p.SideToMove;
+            King = p._kingSquare[(int)Us];
+            Occupied = p.Occupied;
+            Checkers = p.AttackersTo(King, Us.Opponent(), Occupied);
+            Pinned = p.PinnedPieces(Us);
+            CheckMask = Checkers == 0 ? ~0UL
+                : BitOperations.PopCount(Checkers) > 1 ? 0UL
+                : Checkers | Bitboards.Between[King * 64 + BitOperations.TrailingZeroCount(Checkers)];
+        }
     }
 
-    /// <summary>Bit mask of our pieces that stand between our king and an enemy rook/bishop/queen.</summary>
+    /// <summary>
+    /// Does this pseudo-legal move leave our king safe? Worked out without playing it: the king mustn't
+    /// step onto an attacked square; other pieces must deal with any check and, if pinned, stay on the
+    /// line to the king. En passant (which can uncover a check along the rank) is tried on the board.
+    /// </summary>
+    private bool IsLegalPseudoMove(Move m, in LegalityContext ctx)
+    {
+        int from = m.From, to = m.To;
+        if (from == ctx.King)
+            return !IsAttacked(to, ctx.Us.Opponent(), ctx.Occupied ^ (1UL << from));
+        if (m.IsEnPassant)
+        {
+            MakeMoveInternal(m, updateHash: false);
+            bool ok = !IsSquareAttacked(ctx.King, ctx.Us.Opponent());
+            UnmakeMoveInternal();
+            return ok;
+        }
+        if ((ctx.CheckMask & (1UL << to)) == 0) return false;
+        if ((ctx.Pinned & (1UL << from)) != 0 && (Bitboards.Line[ctx.King * 64 + from] & (1UL << to)) == 0) return false;
+        return true;
+    }
+
+    /// <summary>Bit mask of our pieces that stand alone between our king and an enemy rook/bishop/queen.</summary>
     private ulong PinnedPieces(Color us)
     {
-        ulong pinned = 0;
         int king = _kingSquare[(int)us];
-        var them = us.Opponent();
-        var queen = PieceType.Queen.Of(them);
-        for (int dir = 0; dir < 8; dir++)
+        int c = (int)us.Opponent() << 3;
+        ulong queens = _pieces[c | (int)PieceType.Queen];
+        ulong snipers = (Bitboards.Rook(king, 0) & (_pieces[c | (int)PieceType.Rook] | queens))
+                      | (Bitboards.Bishop(king, 0) & (_pieces[c | (int)PieceType.Bishop] | queens));
+        ulong occupied = Occupied, ours = _colors[(int)us], pinned = 0;
+        while (snipers != 0)
         {
-            var slider = (dir < 4 ? PieceType.Rook : PieceType.Bishop).Of(them);
-            int candidate = -1;
-            foreach (int sq in Tables.Rays[dir, king])
-            {
-                var p = _board[sq];
-                if (p == Piece.None) continue;
-                if (candidate < 0)
-                {
-                    if (p.Color() != us) break; // first piece is an enemy: no pin on this line
-                    candidate = sq;
-                    continue;
-                }
-                if (p == queen || p == slider) pinned |= 1UL << candidate;
-                break;
-            }
+            int s = BitOperations.TrailingZeroCount(snipers);
+            snipers &= snipers - 1;
+            ulong between = Bitboards.Between[king * 64 + s] & occupied;
+            if (between != 0 && (between & (between - 1)) == 0 && (between & ours) != 0) pinned |= between;
         }
         return pinned;
     }
@@ -407,99 +489,86 @@ public sealed class Position
     private int GeneratePseudoLegalMoves(Span<Move> moves)
     {
         int n = 0;
-        var b = _board;
         var us = SideToMove;
-        var them = us.Opponent();
+        int c = (int)us << 3;
+        ulong ours = _colors[(int)us], theirs = _colors[(int)us ^ 1], occupied = ours | theirs;
+        ulong notOurs = ~ours;
+        var pc = _pieces;
 
-        for (int from = 0; from < 64; from++)
+        n = GeneratePawnMoves(us, theirs, occupied, moves, n);
+
+        ulong bb = pc[c | (int)PieceType.Knight];
+        while (bb != 0)
         {
-            var p = b[from];
-            if (!p.IsColor(us)) continue;
-
-            switch (p.Type())
-            {
-                case PieceType.Pawn:
-                    n = GeneratePawnMoves(from, us, moves, n);
-                    break;
-                case PieceType.Knight:
-                    foreach (int to in Tables.KnightMoves[from]) n = AddStep(from, to, them, moves, n);
-                    break;
-                case PieceType.King:
-                    foreach (int to in Tables.KingMoves[from]) n = AddStep(from, to, them, moves, n);
-                    break;
-                case PieceType.Bishop:
-                    n = AddSlides(from, 4, 8, them, moves, n);
-                    break;
-                case PieceType.Rook:
-                    n = AddSlides(from, 0, 4, them, moves, n);
-                    break;
-                case PieceType.Queen:
-                    n = AddSlides(from, 0, 8, them, moves, n);
-                    break;
-            }
+            int from = BitOperations.TrailingZeroCount(bb); bb &= bb - 1;
+            n = AddTargets(from, Bitboards.Knight[from] & notOurs, theirs, moves, n);
         }
+        bb = pc[c | (int)PieceType.Bishop] | pc[c | (int)PieceType.Queen];
+        while (bb != 0)
+        {
+            int from = BitOperations.TrailingZeroCount(bb); bb &= bb - 1;
+            n = AddTargets(from, Bitboards.Bishop(from, occupied) & notOurs, theirs, moves, n);
+        }
+        bb = pc[c | (int)PieceType.Rook] | pc[c | (int)PieceType.Queen];
+        while (bb != 0)
+        {
+            int from = BitOperations.TrailingZeroCount(bb); bb &= bb - 1;
+            n = AddTargets(from, Bitboards.Rook(from, occupied) & notOurs, theirs, moves, n);
+        }
+        int king = _kingSquare[(int)us];
+        n = AddTargets(king, Bitboards.King[king] & notOurs, theirs, moves, n);
 
         n = GenerateCastling(us, moves, n);
         return n;
     }
 
-    private int AddStep(int from, int to, Color them, Span<Move> moves, int n)
+    private static int AddTargets(int from, ulong targets, ulong theirs, Span<Move> moves, int n)
     {
-        var target = _board[to];
-        if (target == Piece.None) moves[n++] = new Move(from, to);
-        else if (target.Color() == them) moves[n++] = new Move(from, to, PieceType.None, MoveFlags.Capture);
-        return n;
-    }
-
-    private int AddSlides(int from, int dirStart, int dirEnd, Color them, Span<Move> moves, int n)
-    {
-        for (int dir = dirStart; dir < dirEnd; dir++)
+        while (targets != 0)
         {
-            foreach (int to in Tables.Rays[dir, from])
-            {
-                var target = _board[to];
-                if (target == Piece.None) { moves[n++] = new Move(from, to); continue; }
-                if (target.Color() == them) moves[n++] = new Move(from, to, PieceType.None, MoveFlags.Capture);
-                break;
-            }
+            int to = BitOperations.TrailingZeroCount(targets); targets &= targets - 1;
+            moves[n++] = (theirs & (1UL << to)) != 0
+                ? new Move(from, to, PieceType.None, MoveFlags.Capture)
+                : new Move(from, to);
         }
         return n;
     }
 
-    private int GeneratePawnMoves(int from, Color us, Span<Move> moves, int n)
+    private int GeneratePawnMoves(Color us, ulong theirs, ulong occupied, Span<Move> moves, int n)
     {
+        ulong pawns = _pieces[((int)us << 3) | (int)PieceType.Pawn];
         int forward = us == Color.White ? 8 : -8;
         int startRank = us == Color.White ? 1 : 6;
         int promoRank = us == Color.White ? 7 : 0;
-        var them = us.Opponent();
 
-        int one = from + forward;
-        if (_board[one] == Piece.None)
+        while (pawns != 0)
         {
-            if (Square.Rank(one) == promoRank) n = AddPromotions(from, one, MoveFlags.None, moves, n);
-            else
+            int from = BitOperations.TrailingZeroCount(pawns); pawns &= pawns - 1;
+            int one = from + forward;
+            if ((occupied & (1UL << one)) == 0)
             {
-                moves[n++] = new Move(from, one);
-                if (Square.Rank(from) == startRank)
+                if (Square.Rank(one) == promoRank) n = AddPromotions(from, one, MoveFlags.None, moves, n);
+                else
                 {
-                    int two = one + forward;
-                    if (_board[two] == Piece.None) moves[n++] = new Move(from, two, PieceType.None, MoveFlags.DoublePawnPush);
+                    moves[n++] = new Move(from, one);
+                    if (Square.Rank(from) == startRank)
+                    {
+                        int two = one + forward;
+                        if ((occupied & (1UL << two)) == 0) moves[n++] = new Move(from, two, PieceType.None, MoveFlags.DoublePawnPush);
+                    }
                 }
             }
-        }
 
-        foreach (int to in Tables.PawnAttacks[(int)us, from])
-        {
-            var target = _board[to];
-            if (target.IsColor(them))
+            ulong attacks = Bitboards.PawnAttacks[((int)us) * 64 + from];
+            ulong captures = attacks & theirs;
+            while (captures != 0)
             {
+                int to = BitOperations.TrailingZeroCount(captures); captures &= captures - 1;
                 if (Square.Rank(to) == promoRank) n = AddPromotions(from, to, MoveFlags.Capture, moves, n);
                 else moves[n++] = new Move(from, to, PieceType.None, MoveFlags.Capture);
             }
-            else if (to == EnPassantSquare)
-            {
-                moves[n++] = new Move(from, to, PieceType.None, MoveFlags.Capture | MoveFlags.EnPassant);
-            }
+            if (EnPassantSquare != Square.None && (attacks & (1UL << EnPassantSquare)) != 0)
+                moves[n++] = new Move(from, EnPassantSquare, PieceType.None, MoveFlags.Capture | MoveFlags.EnPassant);
         }
         return n;
     }
@@ -545,14 +614,8 @@ public sealed class Position
         return n;
     }
 
-    private bool EnPassantCaptureIsPossible(int epSquare, Color capturer)
-    {
-        // The capturing pawn stands beside the pawn that just moved, i.e. diagonally behind the ep square.
-        var pawn = PieceType.Pawn.Of(capturer);
-        foreach (int from in Tables.PawnAttacks[(int)capturer.Opponent(), epSquare])
-            if (_board[from] == pawn) return true;
-        return false;
-    }
+    private bool EnPassantCaptureIsPossible(int epSquare, Color capturer) =>
+        (Bitboards.PawnAttacks[((int)capturer ^ 1) * 64 + epSquare] & _pieces[((int)capturer << 3) | (int)PieceType.Pawn]) != 0;
 
     // ------------------------------------------------------------------ Make / undo
 
@@ -594,20 +657,24 @@ public sealed class Position
         {
             int capSq = us == Color.White ? to - 8 : to + 8;
             captured = b[capSq];
-            b[capSq] = Piece.None;
+            Remove(capSq, captured);
             if (updateHash) h ^= Zobrist.Pieces[(int)captured, capSq];
         }
         else
         {
             captured = b[to];
-            if (captured != Piece.None && updateHash) h ^= Zobrist.Pieces[(int)captured, to];
+            if (captured != Piece.None)
+            {
+                Remove(to, captured);
+                if (updateHash) h ^= Zobrist.Pieces[(int)captured, to];
+            }
         }
         undo.Captured = captured;
 
         // Move the piece (promoting if needed)
         var placed = m.IsPromotion ? m.Promotion.Of(us) : piece;
-        b[from] = Piece.None;
-        b[to] = placed;
+        Remove(from, piece);
+        Put(to, placed);
         if (updateHash) h ^= Zobrist.Pieces[(int)piece, from] ^ Zobrist.Pieces[(int)placed, to];
 
         if (piece.Type() == PieceType.King)
@@ -619,8 +686,8 @@ public sealed class Position
                 if (to > from) { rookFrom = from + 3; rookTo = from + 1; }
                 else { rookFrom = from - 4; rookTo = from - 1; }
                 var rook = b[rookFrom];
-                b[rookFrom] = Piece.None;
-                b[rookTo] = rook;
+                Remove(rookFrom, rook);
+                Put(rookTo, rook);
                 if (updateHash) h ^= Zobrist.Pieces[(int)rook, rookFrom] ^ Zobrist.Pieces[(int)rook, rookTo];
             }
         }
@@ -661,17 +728,11 @@ public sealed class Position
 
         var moved = b[to];
         var original = m.IsPromotion ? PieceType.Pawn.Of(us) : moved;
-        b[from] = original;
-        b[to] = Piece.None;
+        Remove(to, moved);
+        Put(from, original);
 
-        if (m.IsEnPassant)
-        {
-            b[us == Color.White ? to - 8 : to + 8] = undo.Captured;
-        }
-        else
-        {
-            b[to] = undo.Captured;
-        }
+        if (undo.Captured != Piece.None)
+            Put(m.IsEnPassant ? (us == Color.White ? to - 8 : to + 8) : to, undo.Captured);
 
         if (original.Type() == PieceType.King)
         {
@@ -681,8 +742,9 @@ public sealed class Position
                 int rookFrom, rookTo;
                 if (to > from) { rookFrom = from + 3; rookTo = from + 1; }
                 else { rookFrom = from - 4; rookTo = from - 1; }
-                b[rookFrom] = b[rookTo];
-                b[rookTo] = Piece.None;
+                var rook = b[rookTo];
+                Remove(rookTo, rook);
+                Put(rookFrom, rook);
             }
         }
 
@@ -725,28 +787,14 @@ public sealed class Position
     {
         get
         {
-            int minors = 0, knights = 0;
-            bool lightBishop = false, darkBishop = false;
-            for (int sq = 0; sq < 64; sq++)
-            {
-                switch (_board[sq].Type())
-                {
-                    case PieceType.None:
-                    case PieceType.King:
-                        break;
-                    case PieceType.Knight:
-                        minors++; knights++;
-                        break;
-                    case PieceType.Bishop:
-                        minors++;
-                        if (Square.IsLight(sq)) lightBishop = true; else darkBishop = true;
-                        break;
-                    default:
-                        return false; // pawn, rook or queen
-                }
-            }
-            if (minors <= 1) return true;
-            return knights == 0 && !(lightBishop && darkBishop);
+            var pc = _pieces;
+            if ((pc[(int)Piece.WhitePawn] | pc[(int)Piece.BlackPawn] | pc[(int)Piece.WhiteRook] | pc[(int)Piece.BlackRook]
+                 | pc[(int)Piece.WhiteQueen] | pc[(int)Piece.BlackQueen]) != 0) return false;
+            ulong knights = pc[(int)Piece.WhiteKnight] | pc[(int)Piece.BlackKnight];
+            ulong bishops = pc[(int)Piece.WhiteBishop] | pc[(int)Piece.BlackBishop];
+            if (BitOperations.PopCount(knights | bishops) <= 1) return true;
+            const ulong light = 0x55AA55AA55AA55AAUL; // the light squares (b1, a2, ...)
+            return knights == 0 && ((bishops & light) == 0 || (bishops & ~light) == 0);
         }
     }
 
