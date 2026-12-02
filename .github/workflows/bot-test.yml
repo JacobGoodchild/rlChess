@@ -1,0 +1,149 @@
+name: Test bot changes
+
+# When a bot in src/RlChess.Players/Bots/ changes, play the new version against its newest saved
+# version (SPRT: stops as soon as it's clear whether the change helped) and show the verdict on the
+# run's summary page. Then re-run the ratings (anchored to Stockfish), commit them, and redeploy the
+# website so the Bots page chart gets a new point.
+#
+# Run it by hand from the Actions tab too ("Run workflow"), e.g. to compare any two bots.
+
+on:
+  push:
+    branches: [main]
+    paths: ['src/RlChess.Players/Bots/**']
+  workflow_dispatch:
+    inputs:
+      new:
+        description: 'New bot (e.g. minimax or minimax:3). Empty = every bot.'
+        required: false
+        default: ''
+      old:
+        description: 'Old bot to compare with (empty = its newest saved version)'
+        required: false
+        default: ''
+      elo1:
+        description: 'Gain to test for, in Elo'
+        required: false
+        default: '10'
+      update_ratings:
+        description: 'Also re-run the ratings and update the website'
+        type: boolean
+        default: true
+
+concurrency:
+  group: bot-test
+  cancel-in-progress: false
+
+jobs:
+  sprt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build src/RlChess.Arena -c Release
+
+      - name: Work out which bots changed
+        id: bots
+        env:
+          INPUT_NEW: ${{ github.event.inputs.new }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ -n "$INPUT_NEW" ]; then
+            echo "list=$INPUT_NEW" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ "${{ github.event_name }}" = "push" ] && git cat-file -e "$BEFORE" 2>/dev/null; then
+            range="$BEFORE..$GITHUB_SHA"
+          else
+            range=""
+          fi
+          if [ -n "$range" ]; then
+            folders=$(git diff --name-only $range -- src/RlChess.Players/Bots | cut -d/ -f4 | grep -v '\.' | sort -u)
+          else
+            folders=$(ls -d src/RlChess.Players/Bots/*/ | xargs -n1 basename)
+          fi
+          list=$(echo "$folders" | tr 'A-Z' 'a-z' | tr '\n' ' ')
+          echo "Bots to test: $list"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+      - name: Play new vs old (SPRT)
+        env:
+          BOTS: ${{ steps.bots.outputs.list }}
+          INPUT_OLD: ${{ github.event.inputs.old }}
+          ELO1: ${{ github.event.inputs.elo1 || '10' }}
+        run: |
+          echo "## Did the change help?" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p sprt-games
+          for bot in $BOTS; do
+            old_args=""
+            if [ -n "$INPUT_OLD" ]; then old_args="--old $INPUT_OLD"; fi
+            set +e
+            dotnet src/RlChess.Arena/bin/Release/net10.0/RlChess.Arena.dll sprt --new "$bot" $old_args \
+              --elo1 "$ELO1" --max-games 4000 --threads all \
+              --summary "$GITHUB_STEP_SUMMARY" --pgn "sprt-games/${bot//:/-}.pgn"
+            code=$?
+            set -e
+            if [ $code -eq 1 ]; then
+              echo "- **$bot**: couldn't be tested (no saved version to compare with? Save one with tools/freeze-bot.py)." >> "$GITHUB_STEP_SUMMARY"
+            fi
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sprt-games
+          path: sprt-games
+          if-no-files-found: ignore
+
+  ratings:
+    needs: sprt
+    if: github.event_name == 'push' || github.event.inputs.update_ratings == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Stockfish (used as the rating anchor; not part of the repo)
+        run: sudo apt-get update -q && sudo apt-get install -y -q stockfish
+
+      - name: Ratings
+        run: |
+          dotnet run --project src/RlChess.Arena -c Release -- ratings --games 20 --threads all | tee ratings.txt
+          {
+            echo "## Ratings"
+            echo '```'
+            cat ratings.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit the new ratings
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/RlChess.Web/wwwroot/ratings.json src/RlChess.Web/wwwroot/ratings-history.json
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git commit -m "Update bot ratings (automatic, after a bot change)"
+          for i in 1 2 3 4; do
+            git pull --rebase -q origin main && git push origin HEAD:main && break
+            sleep $((i * 5))
+          done
+
+      - name: Redeploy the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yml --ref main

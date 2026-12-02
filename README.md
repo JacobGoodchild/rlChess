@@ -313,6 +313,55 @@ Opening names come from [lichess's chess-openings list](https://github.com/liche
 - **Share link:** under *Load a game · position · export · share* on the Play page (and in the Editor),
   *Share link* copies a link (or opens your phone's share sheet) that opens the game at that move.
 
+### Automatic testing: did my change help? (SPRT)
+
+The `sprt` command plays your new version against its newest saved version and **stops as soon as
+the answer is clear** (this is how Stockfish's developers test every change):
+
+    dotnet run --project src/RlChess.Arena -c Release -- sprt --new minimax:3
+
+- Games are played in pairs from a set of 2,600+ balanced openings
+  (`src/RlChess.Arena/Data/openings-suite.epd`, made by `tools/make-opening-suite.py`), each side
+  getting White once, so the games don't repeat.
+- It asks "is the new version at least 10 Elo better?" (`--elo1 20` to look for bigger gains only).
+  A big improvement is confirmed in a few dozen games; tiny differences take thousands.
+- The answer: *better*, *not better (about the same)*, or *worse*, with the Elo difference.
+
+**It also runs by itself on GitHub.** Whenever you push a change to a bot in
+`src/RlChess.Players/Bots/`, the *Test bot changes* workflow (`.github/workflows/bot-test.yml`)
+tests each changed bot against its newest saved version, writes the verdict on the run's page
+(Actions tab → the run → Summary), then re-runs the ratings against Stockfish, commits them and
+redeploys the website, so the Bots page chart gets a new point. You can also start it by hand from
+the Actions tab (*Run workflow*) to compare any two bots. Remember to save a version
+(`tools/freeze-bot.py`) before you start changing a bot, so there's something to compare with.
+
+## Your bot on lichess
+
+Your bot can play real people on [lichess.org](https://lichess.org) and get a real rating.
+
+One-time setup:
+1. Make a **new** lichess account for the bot (it must never have played a game).
+2. Logged in as the bot, create an API token at <https://lichess.org/account/oauth/token> and tick
+   *Play games with the bot API* (`bot:play`). Keep it secret: never commit it.
+3. Turn the account into a bot account (can't be undone):
+
+       export LICHESS_TOKEN=lip_xxxxxxxx
+       dotnet run --project src/RlChess.Arena -c Release -- lichess --upgrade
+
+Then start it:
+
+    dotnet run --project src/RlChess.Arena -c Release -- lichess --bot minimax:3 --challenge-bots
+
+It accepts blitz, rapid, classical and correspondence challenges (not bullet: `--speeds` changes
+that), plays one game at a time (`--max-games 2`), and with `--challenge-bots` challenges other
+online bots to casual games when it's idle. Finished games are saved to `lichess-games.pgn`.
+Ctrl+C stops it after the current game; `--minutes 60` stops it after an hour.
+
+**Without your computer:** add the token as a repository secret called `LICHESS_TOKEN`
+(GitHub → Settings → Secrets and variables → Actions → New repository secret), then Actions tab →
+*Lichess bot* → *Run workflow*, choose the bot and how long (up to 5½ hours). The games are attached
+to the run when it finishes.
+
 ## Using the website
 
 - **New game:** play *vs computer* (pick the opponent, its level if it has levels, and your colour),

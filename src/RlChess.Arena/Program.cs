@@ -30,6 +30,8 @@ if (args.Length >= 2 && args[0] == "bench") return Bench.Run(args[1..]);
 if (args.Length >= 2 && args[0] == "strength") return StrengthCommand.Run(args[1..]);
 if (args.Length >= 1 && args[0] == "ratings") return RatingsCommand.Run(args[1..]);
 if (args.Length >= 1 && args[0] == "openings") return OpeningsCommand.Run(args[1..]);
+if (args.Length >= 1 && args[0] == "sprt") return SprtCommand.Run(args[1..]);
+if (args.Length >= 1 && args[0] == "lichess") return LichessCommand.RunAsync(args[1..]).GetAwaiter().GetResult();
 
 // "perft <depth> [fen]": count move sequences (checks move generation and measures speed).
 if (args.Length >= 2 && args[0] == "perft")
@@ -244,6 +246,11 @@ static void PrintHelp()
         rlChess Arena - play many games between two players.
 
         Also: perft <depth> [fen]   count all move sequences to <depth> (speed/correctness check)
+              sprt --new <bot> [--old <bot>] [--elo0 0] [--elo1 10] [--max-games 4000] [--summary file.md] [--pgn file]
+                                    did a change help? new vs old (default: its newest saved version) from balanced
+                                    openings, stopping as soon as the answer is clear. Exit code 0 = better, 2 = not, 3 = undecided.
+              lichess --bot <id[:level]> [--challenge-bots] [--max-games N] [--speeds blitz,rapid] [--minutes N]
+                                    play on lichess as a BOT account (token in LICHESS_TOKEN). First time: lichess --upgrade
               bench <id[:level]> [--positions N] [--seed N]
                                     time how long a player takes per move (and positions/sec)
               ratings [--games N] [--players a,b:3,...] [--stockfish 1320,1500 | --random-anchor] [--out file] [--threads N]

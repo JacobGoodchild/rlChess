@@ -1,0 +1,71 @@
+name: Lichess bot
+
+# Runs your bot on lichess for a few hours, from GitHub's computers, so your own computer can stay off.
+# Needs a repository secret called LICHESS_TOKEN (Settings → Secrets and variables → Actions),
+# holding the API token of your bot's lichess account. See README, "Your bot on lichess".
+# Start it from the Actions tab: "Lichess bot" → "Run workflow".
+
+on:
+  workflow_dispatch:
+    inputs:
+      bot:
+        description: 'Which bot (e.g. minimax:3)'
+        required: true
+        default: 'minimax:3'
+      minutes:
+        description: 'How long to stay online (max 330)'
+        required: true
+        default: '120'
+      challenge_bots:
+        description: 'Also challenge other online bots (casual games) when idle'
+        type: boolean
+        default: true
+
+concurrency:
+  group: lichess-bot
+  cancel-in-progress: false
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build src/RlChess.Arena -c Release
+
+      - name: Play on lichess
+        env:
+          LICHESS_TOKEN: ${{ secrets.LICHESS_TOKEN }}
+          BOT: ${{ github.event.inputs.bot }}
+          MINUTES: ${{ github.event.inputs.minutes }}
+          CHALLENGE: ${{ github.event.inputs.challenge_bots }}
+        run: |
+          if [ -z "$LICHESS_TOKEN" ]; then
+            echo "::error::Add your bot's lichess token as a repository secret called LICHESS_TOKEN first (see README)."
+            exit 1
+          fi
+          minutes=$(( MINUTES > 330 ? 330 : MINUTES ))
+          extra=""
+          if [ "$CHALLENGE" = "true" ]; then extra="--challenge-bots"; fi
+          dotnet src/RlChess.Arena/bin/Release/net10.0/RlChess.Arena.dll lichess --bot "$BOT" --minutes "$minutes" --pgn lichess-games.pgn $extra | tee lichess.log
+          {
+            echo "## Lichess session"
+            echo '```'
+            grep -E "Game .* over|Stopped" lichess.log || echo "No games finished."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lichess-games
+          path: |
+            lichess-games.pgn
+            lichess.log
+          if-no-files-found: ignore
