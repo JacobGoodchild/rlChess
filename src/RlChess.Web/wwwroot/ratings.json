@@ -1,7 +1,7 @@
 {
   "anchor": "stockfish:1320",
   "anchorRating": 1320,
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "gamesPerPairing": 20,
   "engineScale": true,
   "players": [
@@ -11,55 +11,55 @@
       "rating": 1320,
       "margin": 0,
       "games": 120,
-      "score": 0.983
+      "score": 0.971
     },
     {
       "spec": "minimax:2",
       "name": "Minimax (level 2)",
-      "rating": 944,
-      "margin": 96,
+      "rating": 1008,
+      "margin": 101,
       "games": 120,
-      "score": 0.733
+      "score": 0.758
     },
     {
       "spec": "minimax-v1:2",
       "name": "Minimax v1 (level 2)",
-      "rating": 939,
-      "margin": 96,
+      "rating": 998,
+      "margin": 100,
       "games": 120,
-      "score": 0.729
-    },
-    {
-      "spec": "greedy-v2",
-      "name": "Greedy v2",
-      "rating": 545,
-      "margin": 82,
-      "games": 120,
-      "score": 0.338
+      "score": 0.75
     },
     {
       "spec": "greedy",
       "name": "Greedy",
-      "rating": 537,
-      "margin": 82,
+      "rating": 559,
+      "margin": 87,
       "games": 120,
-      "score": 0.329
+      "score": 0.362
+    },
+    {
+      "spec": "greedy-v2",
+      "name": "Greedy v2",
+      "rating": 542,
+      "margin": 86,
+      "games": 120,
+      "score": 0.346
     },
     {
       "spec": "greedy-v1",
       "name": "Greedy v1",
-      "rating": 510,
-      "margin": 82,
+      "rating": 429,
+      "margin": 88,
       "games": 120,
-      "score": 0.3
+      "score": 0.233
     },
     {
       "spec": "random",
       "name": "Random",
-      "rating": 288,
-      "margin": 103,
+      "rating": 251,
+      "margin": 107,
       "games": 120,
-      "score": 0.088
+      "score": 0.079
     }
   ]
 }
