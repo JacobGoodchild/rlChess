@@ -5,10 +5,10 @@
     {
       "spec": "greedy",
       "name": "Greedy",
-      "rating": 909,
+      "rating": 948,
       "margin": 54,
       "tried": 600,
-      "solved": 123
+      "solved": 132
     },
     {
       "spec": "greedy-v1",
@@ -21,10 +21,10 @@
     {
       "spec": "greedy-v2",
       "name": "Greedy v2",
-      "rating": 965,
-      "margin": 53,
+      "rating": 914,
+      "margin": 54,
       "tried": 600,
-      "solved": 136
+      "solved": 124
     },
     {
       "spec": "minimax:2",
@@ -37,10 +37,10 @@
     {
       "spec": "minimax-v1:2",
       "name": "Minimax v1 (level 2)",
-      "rating": 1189,
+      "rating": 1214,
       "margin": 53,
       "tried": 600,
-      "solved": 189
+      "solved": 195
     }
   ]
 }

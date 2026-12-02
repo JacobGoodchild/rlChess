@@ -1,2 +1,3 @@
 {"date":"2026-12-02","new":"Greedy","old":"Greedy v2","result":"worse","verdict":"Greedy is worse than Greedy v2 (about 31 Elo weaker).","games":274,"wins":28,"draws":194,"losses":52,"elo":-31,"margin":22}
 {"date":"2026-12-02","new":"Minimax (level 2)","old":"Minimax v1 (level 2)","result":"undecided","verdict":"Not decided yet after 4000 games: Minimax (level 2) scored 50.3%.","games":4000,"wins":1483,"draws":1056,"losses":1461,"elo":2,"margin":9}
+{"date":"2026-12-02","new":"Greedy","old":"Greedy v2","result":"same","verdict":"Greedy is not better than Greedy v2: about the same strength (any gain is smaller than 10 Elo).","games":1382,"wins":180,"draws":1015,"losses":187,"elo":-2,"margin":9}
