@@ -14,8 +14,13 @@ computer players (minimax, and later a reinforcement-learning player trained by 
 | `src/RlChess.Engine` | The rules library: board, legal moves, check/mate/draws, FEN, SAN/UCI, PGN (read and write). No UI code. |
 | `src/RlChess.Players` | The list of computer players the website and Arena offer (`PlayerRegistry`). Your players go here. |
 | `src/RlChess.Web` | The website (Blazor WebAssembly), running the same engine in the browser. |
-| `src/RlChess.Arena` | Console app that plays many games between two players and prints statistics. |
+| `src/RlChess.Arena` | Console app: matches between bots, version tests (`sprt`), ratings, puzzles, training data (`datagen`), and running a bot on lichess (`lichess`). |
 | `tests/RlChess.Engine.Tests` | Unit tests and perft tests (move-generation proofs). |
+| `.github/workflows` | GitHub automation: build and deploy the site; test bot changes and update ratings; run your bot on lichess; make training data. |
+
+**On the website:** Play (against a bot, a friend on the same device, or [online with a link](#play-a-friend-online)),
+Arena (watch bots play), [Puzzles](#puzzles), Games (your history), Bots (ratings, puzzle ratings and
+version tests) and the board Editor.
 
 ## Build, run, test
 
