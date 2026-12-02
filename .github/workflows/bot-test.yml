@@ -88,7 +88,7 @@ jobs:
             set +e
             dotnet src/RlChess.Arena/bin/Release/net10.0/RlChess.Arena.dll sprt --new "$bot" $old_args \
               --elo1 "$ELO1" --max-games 4000 --threads all \
-              --summary "$GITHUB_STEP_SUMMARY" --pgn "sprt-games/${bot//:/-}.pgn"
+              --summary "$GITHUB_STEP_SUMMARY" --pgn "sprt-games/${bot//:/-}.pgn" --record sprt-games/results.jsonl
             code=$?
             set -e
             if [ $code -eq 1 ]; then
@@ -117,6 +117,19 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sprt-games
+          path: sprt-games
+        continue-on-error: true
+
+      - name: Add the test results to the website's history
+        run: |
+          if [ -f sprt-games/results.jsonl ]; then
+            cat sprt-games/results.jsonl >> src/RlChess.Web/wwwroot/sprt-history.jsonl
+            tail -n 50 src/RlChess.Web/wwwroot/sprt-history.jsonl > tmp.jsonl && mv tmp.jsonl src/RlChess.Web/wwwroot/sprt-history.jsonl
+          fi
 
       - name: Install Stockfish (used as the rating anchor; not part of the repo)
         run: sudo apt-get update -q && sudo apt-get install -y -q stockfish
@@ -149,6 +162,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add src/RlChess.Web/wwwroot/ratings.json src/RlChess.Web/wwwroot/ratings-history.json src/RlChess.Web/wwwroot/puzzle-ratings.json src/RlChess.Web/wwwroot/bot-puzzles.tsv
+          [ -f src/RlChess.Web/wwwroot/sprt-history.jsonl ] && git add src/RlChess.Web/wwwroot/sprt-history.jsonl
           if git diff --cached --quiet; then echo "No change."; exit 0; fi
           git commit -m "Update bot ratings (automatic, after a bot change)"
           for i in 1 2 3 4; do

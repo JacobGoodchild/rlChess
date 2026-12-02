@@ -17,7 +17,7 @@ static class SprtCommand
 {
     public static int Run(string[] args)
     {
-        string? newSpec = null, oldSpec = null, summaryPath = null, pgnPath = null, openingsPath = null;
+        string? newSpec = null, oldSpec = null, summaryPath = null, recordPath = null, pgnPath = null, openingsPath = null;
         double elo0 = 0, elo1 = 10, alpha = 0.05, beta = 0.05;
         int maxGames = 4000, threads = Environment.ProcessorCount, maxPlies = 400, seed = 1;
         for (int i = 0; i < args.Length; i++)
@@ -37,6 +37,7 @@ static class SprtCommand
                 case "--openings": openingsPath = Next(); break;
                 case "--seed": seed = int.Parse(Next()); break;
                 case "--summary": summaryPath = Next(); break;
+                case "--record": recordPath = Next(); break;
                 case "--pgn": pgnPath = Next(); break;
                 default: Console.Error.WriteLine($"Unknown sprt option '{args[i]}'."); return 1;
             }
@@ -143,6 +144,21 @@ static class SprtCommand
             md.AppendLine();
             md.AppendLine($"Test: is the new version at least {elo1:0} Elo better (rather than {elo0:0})? Openings from a balanced set of {order.Count}; each played with both colours.");
             File.AppendAllText(summaryPath, md.ToString());
+        }
+        if (recordPath is not null)
+        {
+            // One result per line (JSON), for the website's Bots page ("Version tests").
+            var record = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                date = DateTime.UtcNow.ToString("yyyy-MM-dd"),
+                @new = newName, old = oldName,
+                result = sprt.Result switch { Sprt.Outcome.Better => "better", Sprt.Outcome.NotBetter => sprt.Elo is { } r && r.Diff + r.Margin < 0 ? "worse" : "same", _ => "undecided" },
+                verdict = sprt.Verdict(newName, oldName),
+                games = sprt.Games, wins = sprt.Wins, draws = sprt.Draws, losses = sprt.Losses,
+                elo = sprt.Elo is { } x ? Math.Round(x.Diff) : (double?)null,
+                margin = sprt.Elo is { } y ? Math.Round(y.Margin) : (double?)null,
+            });
+            File.AppendAllText(recordPath, record + "\n");
         }
         // Exit code: 0 = better, 2 = not better, 3 = undecided (so scripts can react).
         return sprt.Result switch { Sprt.Outcome.Better => 0, Sprt.Outcome.NotBetter => 2, _ => 3 };

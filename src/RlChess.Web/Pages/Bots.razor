@@ -73,6 +73,24 @@
             }
         </section>
 
+        @if (_tests.Count > 0)
+        {
+            <section class="panel tests-panel">
+                <div class="panel-title">Did the change help? <span class="hint">automatic tests, newest first</span></div>
+                <ul class="tests">
+                    @foreach (var t in _tests.Take(10))
+                    {
+                        <li>
+                            <span class="badge @t.Result">@(t.Result switch { "better" => "Better", "worse" => "Worse", "same" => "No change", _ => "Undecided" })</span>
+                            <span class="t-names"><b>@t.New</b> vs @t.Old</span>
+                            <span class="t-detail">@(t.Elo is double e ? $"{e:+0;−0;0} ± {t.Margin:0} Elo · " : "")@t.Games games · @t.Date</span>
+                        </li>
+                    }
+                </ul>
+                <p class="note">After you push a change to a bot, GitHub plays the new version against its newest saved version until the answer is clear.</p>
+            </section>
+        }
+
         <section class="panel how-panel">
             <div class="panel-title">Updating these numbers</div>
             <p>On your computer, from the rlChess folder (with Stockfish installed: <code>sudo apt install stockfish</code>):</p>
@@ -87,6 +105,7 @@ dotnet run --project src/RlChess.Arena -c Release -- puzzles</pre>
     private RatingsFile? _file;
     private RatingsHistory _history = new();
     private PuzzleRatings? _puzzles;
+    private List<VersionTest> _tests = new();
 
     // The chart's categorical palette (fixed order, colour follows the bot, never its rank).
     private static readonly string[] Palette = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"];
@@ -96,6 +115,7 @@ dotnet run --project src/RlChess.Arena -c Release -- puzzles</pre>
         _file = await Ratings.LoadAsync();
         _history = await Ratings.HistoryAsync();
         _puzzles = await Puzzles.BotRatingsAsync();
+        _tests = await Ratings.TestsAsync();
     }
 
     private string AnchorText => string.Join(", ", (_file?.Anchor ?? "").Split(',').Select(a => a.Replace("stockfish:", "Stockfish ")));

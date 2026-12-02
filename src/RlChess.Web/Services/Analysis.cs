@@ -86,6 +86,35 @@ public sealed class BotRatings(HttpClient http)
         catch (Exception) { return new RatingsHistory(); }
     }
 
+    private Task<List<VersionTest>>? _tests;
+
+    /// <summary>Results of the automatic "did my change help?" tests (wwwroot/sprt-history.jsonl), newest first.</summary>
+    public Task<List<VersionTest>> TestsAsync() => _tests ??= LoadTests();
+
+    private async Task<List<VersionTest>> LoadTests()
+    {
+        var list = new List<VersionTest>();
+        try
+        {
+            var text = await http.GetStringAsync("sprt-history.jsonl");
+            foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                try
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(line);
+                    var r = doc.RootElement;
+                    double? Num(string name) => r.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number ? v.GetDouble() : null;
+                    list.Add(new VersionTest(r.GetProperty("date").GetString() ?? "", r.GetProperty("new").GetString() ?? "", r.GetProperty("old").GetString() ?? "",
+                        r.GetProperty("result").GetString() ?? "", r.GetProperty("verdict").GetString() ?? "", r.GetProperty("games").GetInt32(), Num("elo"), Num("margin")));
+                }
+                catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+        list.Reverse();
+        return list;
+    }
+
     private Task<RatingsFile>? _loading;
 
     public RatingsFile? File { get; private set; }
@@ -152,3 +181,6 @@ public sealed record PuzzleRatings(IReadOnlyList<PuzzleRatings.Row> Players)
         return new PuzzleRatings(rows);
     }
 }
+
+/// <summary>One automatic version test (SPRT): new version vs old, and the answer.</summary>
+public sealed record VersionTest(string Date, string New, string Old, string Result, string Verdict, int Games, double? Elo, double? Margin);

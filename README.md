@@ -330,7 +330,7 @@ the answer is clear** (this is how Stockfish's developers test every change):
 **It also runs by itself on GitHub.** Whenever you push a change to a bot in
 `src/RlChess.Players/Bots/`, the *Test bot changes* workflow (`.github/workflows/bot-test.yml`)
 tests each changed bot against its newest saved version, writes the verdict on the run's page
-(Actions tab → the run → Summary), then re-runs the ratings against Stockfish, commits them and
+(Actions tab → the run → Summary) and on the website's Bots page (*Did the change help?*), then re-runs the ratings against Stockfish, commits them and
 redeploys the website, so the Bots page chart gets a new point. You can also start it by hand from
 the Actions tab (*Run workflow*) to compare any two bots. Remember to save a version
 (`tools/freeze-bot.py`) before you start changing a bot, so there's something to compare with.

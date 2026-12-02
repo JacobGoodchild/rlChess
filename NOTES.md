@@ -210,3 +210,8 @@ Read this first. It's the hand-over log between work sessions.
 - **Online play** (`Pages/Online.razor`, `js/online.js`): PeerJS 1.5.4 from unpkg + public broker;
   host sends `start`, then `move` (with ply number), `resign`, `draw-offer/accept/decline`, `rematch`.
   No TURN server, so very strict networks can't connect. Linked from the Two players tab only (not the nav).
+- **Bot puzzles** (`PuzzleMiner`, `mine-puzzles`): unique win = best ≥ 75% win chance and second ≤ 55%;
+  extended while the solver keeps a unique win (max 3 solver moves). `wwwroot/bot-puzzles.tsv`, unrated.
+- **Version tests on the website:** `sprt --record file.jsonl` appends a result line; the workflow
+  collects them into `wwwroot/sprt-history.jsonl` (last 50), shown on the Bots page.
+- Lichess bridge checked against the official OpenAPI spec (event shapes, decline reasons, bot endpoints): matches.
