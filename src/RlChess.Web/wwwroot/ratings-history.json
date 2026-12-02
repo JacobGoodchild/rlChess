@@ -263,6 +263,63 @@
           "games": 120
         }
       ]
+    },
+    {
+      "when": "2026-12-02T19:42",
+      "engineScale": true,
+      "anchor": "stockfish:1320",
+      "gamesPerPairing": 20,
+      "players": [
+        {
+          "spec": "stockfish:1320",
+          "name": "Stockfish (Elo 1320)",
+          "rating": 1320,
+          "margin": 0,
+          "games": 120
+        },
+        {
+          "spec": "minimax:2",
+          "name": "Minimax (level 2)",
+          "rating": 1070,
+          "margin": 103,
+          "games": 120
+        },
+        {
+          "spec": "minimax-v1:2",
+          "name": "Minimax v1 (level 2)",
+          "rating": 996,
+          "margin": 101,
+          "games": 120
+        },
+        {
+          "spec": "greedy-v2",
+          "name": "Greedy v2",
+          "rating": 558,
+          "margin": 88,
+          "games": 120
+        },
+        {
+          "spec": "greedy",
+          "name": "Greedy",
+          "rating": 537,
+          "margin": 88,
+          "games": 120
+        },
+        {
+          "spec": "greedy-v1",
+          "name": "Greedy v1",
+          "rating": 459,
+          "margin": 89,
+          "games": 120
+        },
+        {
+          "spec": "random",
+          "name": "Random",
+          "rating": 205,
+          "margin": 119,
+          "games": 120
+        }
+      ]
     }
   ]
 }

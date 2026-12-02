@@ -11,55 +11,55 @@
       "rating": 1320,
       "margin": 0,
       "games": 120,
-      "score": 0.983
-    },
-    {
-      "spec": "minimax-v1:2",
-      "name": "Minimax v1 (level 2)",
-      "rating": 984,
-      "margin": 106,
-      "games": 120,
-      "score": 0.775
+      "score": 0.962
     },
     {
       "spec": "minimax:2",
       "name": "Minimax (level 2)",
-      "rating": 918,
+      "rating": 1070,
       "margin": 103,
       "games": 120,
-      "score": 0.725
+      "score": 0.792
     },
     {
-      "spec": "greedy",
-      "name": "Greedy",
-      "rating": 487,
-      "margin": 87,
+      "spec": "minimax-v1:2",
+      "name": "Minimax v1 (level 2)",
+      "rating": 996,
+      "margin": 101,
       "games": 120,
-      "score": 0.35
+      "score": 0.733
     },
     {
       "spec": "greedy-v2",
       "name": "Greedy v2",
-      "rating": 478,
-      "margin": 87,
+      "rating": 558,
+      "margin": 88,
       "games": 120,
-      "score": 0.342
+      "score": 0.358
+    },
+    {
+      "spec": "greedy",
+      "name": "Greedy",
+      "rating": 537,
+      "margin": 88,
+      "games": 120,
+      "score": 0.338
     },
     {
       "spec": "greedy-v1",
       "name": "Greedy v1",
-      "rating": 394,
-      "margin": 88,
+      "rating": 459,
+      "margin": 89,
       "games": 120,
-      "score": 0.258
+      "score": 0.262
     },
     {
       "spec": "random",
       "name": "Random",
-      "rating": 170,
-      "margin": 112,
+      "rating": 205,
+      "margin": 119,
       "games": 120,
-      "score": 0.067
+      "score": 0.054
     }
   ]
 }
