@@ -180,3 +180,33 @@ Read this first. It's the hand-over log between work sessions.
 - Owner: minimax player (Computer category, level = depth), then RL player (AI category).
 - Possible: multiple variations / nested lines in analysis, sub-second clock display tweaks,
   "berserk"-style options, an opening explorer from PGN files, automated UI tests.
+
+
+## Session 7 (2 Dec 2026)
+
+- **Faster move generator:** `Position` keeps bitboards (one 64-bit mask per piece kind and colour)
+  alongside the board. Legality is worked out without playing moves (pins, check masks, king
+  safety), except en passant. Perft about 2× faster (≈100 M/s start position); Minimax ~1.6× and
+  Greedy ~2.6× faster per move, with no change to the bots. New public helpers: `PieceBitboard`,
+  `ColorBitboard`, `Occupied`, `Count`, `AttacksFrom`, `AttackersTo`. Move order changed (now by
+  square), so bots with ties may pick differently than before.
+- **SPRT** (`Sprt.cs`, `sprt` command): pentanomial GSPRT, elo0 0 / elo1 10, α = β = 0.05. Opening
+  suite `src/RlChess.Arena/Data/openings-suite.epd` (2,635 lichess-named positions within ±60 cp at
+  depth 14, `tools/make-opening-suite.py`).
+- **Workflows:** `bot-test.yml` (on push to `Bots/**` or by hand: SPRT vs newest frozen version, then
+  ratings + puzzle ratings, commit by github-actions, then `gh workflow run deploy.yml`, since pushes
+  by GITHUB_TOKEN don't trigger workflows). `lichess-bot.yml` (by hand, needs `LICHESS_TOKEN` secret,
+  ≤ 330 min). `training-data.yml` (by hand, artifact). All three tested except lichess (no account yet;
+  the bridge was tested against a fake lichess server playing Stockfish moves).
+- **Lichess bridge** (`LichessCommand.cs`): Bot API event stream, accept/decline rules, one game
+  stream per game, moves rebuilt from lichess's UCI list each update, `--challenge-bots`.
+- **Datagen** (`DatagenCommand.cs`, `TrainingSet.cs`): Stockfish self-play at 5,000 nodes from the
+  opening suite + 4 random plies; quiet positions only by default; adjudication (|score| ≥ 1500 for
+  6 plies, or ≤ 10 for 20 plies after ply 80). CSV `fen,score,best,result` (White's view). Not used by any bot.
+- **Puzzles:** 3,062 lichess puzzles (CC0), 120 per 100 rating points from 400 to 2,900
+  (`tools/make-puzzles.py`). `PuzzleAttempt` accepts any mating move. Player rating: Elo with K 64
+  falling to 16. Bot puzzle rating: maximum likelihood over puzzles (`PuzzleRating.Estimate`).
+  `puzzles` command writes `wwwroot/puzzle-ratings.json` (Bots page column).
+- **Online play** (`Pages/Online.razor`, `js/online.js`): PeerJS 1.5.4 from unpkg + public broker;
+  host sends `start`, then `move` (with ply number), `resign`, `draw-offer/accept/decline`, `rematch`.
+  No TURN server, so very strict networks can't connect. Linked from the Two players tab only (not the nav).

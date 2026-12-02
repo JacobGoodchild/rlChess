@@ -408,6 +408,18 @@ Without `--bot` it tests all your bots and saves `wwwroot/puzzle-ratings.json`, 
 page's *Puzzles* column (this also happens automatically on GitHub after a bot change). The puzzle
 file is rebuilt with `tools/make-puzzles.py` (instructions inside).
 
+## Play a friend online
+
+On the website, open **Play → New game → Two players → Play online with a link** (or go to `/online`).
+Choose your colour, press *Create a game link*, and send the link to your friend. When they open it
+the game starts, each of you on your own device. You can offer draws, resign and ask for rematches
+(colours swap). Finished games are saved under *Games*.
+
+How it works: the two browsers connect directly (WebRTC). [PeerJS](https://peerjs.com) (MIT, loaded
+from unpkg only on that page) and its free public server just introduce them; the moves don't go
+through any server of ours. Some very strict networks (some schools and offices) block direct
+connections; then it won't connect.
+
 ## Using the website
 
 - **New game:** play *vs computer* (pick the opponent, its level if it has levels, and your colour),

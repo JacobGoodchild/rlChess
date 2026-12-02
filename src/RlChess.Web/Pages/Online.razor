@@ -1,0 +1,426 @@
+@page "/online"
+@using System.Text.Json
+@using RlChess.Web.Game
+@using ChessGame = RlChess.Engine.Game
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject Prefs Prefs
+@inject NavigationManager Nav
+@inject GameHistory History
+
+<PageTitle>Play a friend online · rlChess</PageTitle>
+
+<TopBar />
+
+<main class="game online">
+    <section class="board-col">
+        <div class="player-strip online-strip">
+            <span class="side-dot @(_me == Color.White ? "black" : "white")"></span>
+            <span class="pname">Friend</span>
+            @if (_phase == Phase.Playing && _game.SideToMove != _me && !_game.IsOver) { <span class="thinking-dot">to move</span> }
+        </div>
+        <ChessBoard Pieces="_tracker.Pieces"
+                    Orientation="_me"
+                    LastMove="_game.Moves.Count > 0 ? _game.Moves[^1] : null"
+                    CheckSquare="CheckSquare"
+                    Selected="_selected"
+                    Dests="_dests"
+                    MovableColor="MovableColor"
+                    Animate="true"
+                    PositionKey="_positionKey"
+                    PromotionSquare="@(_pendingPromotion?.To ?? -1)"
+                    PromotionColor="_me"
+                    OnPromotion="OnPromotion"
+                    OnSquareDownCallback="OnSquareDown"
+                    OnSquareUpCallback="OnSquareUp" />
+        <div class="player-strip online-strip">
+            <span class="side-dot @(_me == Color.White ? "white" : "black")"></span>
+            <span class="pname">You</span>
+            @if (_phase == Phase.Playing && _game.SideToMove == _me && !_game.IsOver) { <span class="thinking-dot">your move</span> }
+        </div>
+    </section>
+
+    <aside class="side">
+        <div class="panel online-panel">
+            <h1>Play a friend online</h1>
+            @switch (_phase)
+            {
+                case Phase.Start:
+                    <p class="intro">Start a game and send your friend the link. You each play on your own device; the moves go straight between your browsers.</p>
+                    <div class="field-label">You play</div>
+                    <div class="segmented">
+                        <button class="seg @(_hostColor == "white" ? "chosen" : "")" @onclick='() => _hostColor = "white"'>White</button>
+                        <button class="seg @(_hostColor == "random" ? "chosen" : "")" @onclick='() => _hostColor = "random"'>Random</button>
+                        <button class="seg @(_hostColor == "black" ? "chosen" : "")" @onclick='() => _hostColor = "black"'>Black</button>
+                    </div>
+                    <div class="control-row"><button class="btn primary" @onclick="Host">Create a game link</button></div>
+                    break;
+                case Phase.Waiting:
+                    <p class="intro">Send this link to your friend. The game starts when they open it. Keep this page open.</p>
+                    <div class="link-box"><input readonly value="@JoinLink" @onfocus="SelectAll" /></div>
+                    <div class="control-row">
+                        <button class="btn primary" @onclick="ShareJoinLink">@(_copied ?? "Copy link")</button>
+                        <button class="btn" @onclick="Cancel">Cancel</button>
+                    </div>
+                    break;
+                case Phase.Connecting:
+                    <p class="intro">Connecting to your friend…</p>
+                    break;
+                case Phase.Playing:
+                    <p class="status-line">@StatusText</p>
+                    @if (_drawOffered == Them && !_game.IsOver)
+                    {
+                        <div class="offer">Your friend offers a draw.
+                            <button class="btn small primary" @onclick="AcceptDraw">Accept</button>
+                            <button class="btn small" @onclick="DeclineDraw">Decline</button>
+                        </div>
+                    }
+                    <div class="moves-line">@MovesText</div>
+                    <div class="control-row">
+                        @if (!_game.IsOver)
+                        {
+                            <button class="btn" disabled="@(_drawOffered == _me)" @onclick="OfferDraw">@(_drawOffered == _me ? "Draw offered" : "Offer draw")</button>
+                            <button class="btn" @onclick="Resign">Resign</button>
+                        }
+                        else
+                        {
+                            <button class="btn primary" disabled="@(_rematchAsked == _me)" @onclick="Rematch">@(_rematchAsked == Them ? "Accept rematch" : _rematchAsked == _me ? "Rematch asked…" : "Rematch")</button>
+                        }
+                    </div>
+                    break;
+                case Phase.Disconnected:
+                    <p class="status-line">@StatusText</p>
+                    <p class="note">The connection to your friend was lost. @(_game.Moves.Count > 0 ? "The game so far is saved under Games." : "")</p>
+                    <div class="control-row"><button class="btn primary" @onclick="StartOver">New online game</button></div>
+                    break;
+            }
+            @if (_error is not null) { <p class="note error">@_error</p> }
+        </div>
+        <p class="note credit">Connections are set up with <a href="https://peerjs.com" target="_blank" rel="noopener">PeerJS</a> (MIT) and its free public server. Some strict networks (some schools and offices) block direct connections.</p>
+    </aside>
+</main>
+
+@code {
+    private enum Phase { Start, Waiting, Connecting, Playing, Disconnected }
+
+    private Phase _phase = Phase.Start;
+    private string _hostColor = "white";
+    private bool _isHost;
+    private string? _code, _error, _copied;
+    private Color _me = Color.White;
+    private Color Them => _me.Opponent();
+    private ChessGame _game = new();
+    private readonly PieceTracker _tracker = new();
+    private int _selected = -1, _positionKey;
+    private HashSet<int>? _dests;
+    private (int From, int To)? _pendingPromotion;
+    private bool _clickedSelected, _saved;
+    private Color? _drawOffered, _rematchAsked;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<Online>? _self;
+    private bool _hostWasWhite;
+
+    private string JoinLink => Nav.BaseUri + "online?join=" + _code;
+
+    private Color? MovableColor => _phase == Phase.Playing && !_game.IsOver && _game.SideToMove == _me && _pendingPromotion is null ? _me : null;
+
+    private int CheckSquare => _game.Position.IsInCheck ? _game.Position.KingSquare(_game.SideToMove) : -1;
+
+    private string StatusText => _game.IsOver
+        ? (_game.Result.Outcome == GameOutcome.Draw ? $"Draw: {_game.Result.ReasonText.ToLowerInvariant()}."
+            : ((_game.Result.Outcome == GameOutcome.WhiteWins) == (_me == Color.White) ? "You won" : "Your friend won") + $" ({_game.Result.ReasonText.ToLowerInvariant()}).")
+        : _game.SideToMove == _me ? "Your move." : "Waiting for your friend's move…";
+
+    private string MovesText
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < _game.SanMoves.Count; i++)
+            {
+                if (i % 2 == 0) sb.Append(i / 2 + 1).Append(". ");
+                sb.Append(_game.SanMoves[i]).Append(' ');
+            }
+            return sb.ToString();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        _tracker.Reset(_game.Position);
+        await Prefs.LoadAsync();
+        var query = new Uri(Nav.Uri).Query;
+        var join = System.Web.HttpUtility.ParseQueryString(query).Get("join");
+        if (!string.IsNullOrWhiteSpace(join)) await Join(join.Trim());
+    }
+
+    private async Task<IJSObjectReference> Module() =>
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/online.js?v=1");
+
+    private async Task Host()
+    {
+        _error = null;
+        _isHost = true;
+        _self ??= DotNetObjectReference.Create(this);
+        try
+        {
+            var code = "rlchess-" + Convert.ToHexString(Guid.NewGuid().ToByteArray()[..5]).ToLowerInvariant();
+            _code = await (await Module()).InvokeAsync<string>("host", _self, code);
+            _phase = Phase.Waiting;
+        }
+        catch (JSException e) { _error = e.Message; }
+    }
+
+    private async Task Join(string code)
+    {
+        _isHost = false;
+        _code = code;
+        _phase = Phase.Connecting;
+        _self ??= DotNetObjectReference.Create(this);
+        try { await (await Module()).InvokeVoidAsync("join", _self, code); }
+        catch (JSException e) { _error = e.Message; _phase = Phase.Disconnected; }
+    }
+
+    private async Task ShareJoinLink()
+    {
+        var result = await Prefs.Module!.InvokeAsync<string>("shareLink", JoinLink, "Play chess with me");
+        _copied = result == "copied" ? "Copied!" : result == "shared" ? "Shared" : "Copy link";
+    }
+
+    private async Task SelectAll() => await JS.InvokeVoidAsync("eval", "document.activeElement && document.activeElement.select && document.activeElement.select()");
+
+    private async Task Cancel()
+    {
+        if (_module is not null) await _module.InvokeVoidAsync("close");
+        _phase = Phase.Start;
+        _code = null;
+    }
+
+    private async Task StartOver()
+    {
+        if (_module is not null) await _module.InvokeVoidAsync("close");
+        Nav.NavigateTo("online", forceLoad: false);
+        _phase = Phase.Start;
+        _error = null;
+        NewGame(Color.White);
+    }
+
+    // ------------------------------------------------------------ messages
+
+    private async Task Send(object message)
+    {
+        if (_module is null) return;
+        bool ok = await _module.InvokeAsync<bool>("send", JsonSerializer.Serialize(message));
+        if (!ok) { _error = "Not connected."; }
+    }
+
+    [JSInvokable]
+    public async Task OnOpen()
+    {
+        _error = null;
+        if (_isHost)
+        {
+            bool hostWhite = _hostColor == "white" || (_hostColor == "random" && Random.Shared.Next(2) == 0);
+            _hostWasWhite = hostWhite;
+            NewGame(hostWhite ? Color.White : Color.Black);
+            await Send(new { t = "start", hostWhite, version = 1 });
+        }
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnData(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var m = doc.RootElement;
+            switch (m.GetProperty("t").GetString())
+            {
+                case "start":
+                    NewGame(m.GetProperty("hostWhite").GetBoolean() ? Color.Black : Color.White);
+                    break;
+                case "move":
+                    int ply = m.GetProperty("ply").GetInt32();
+                    if (ply != _game.Moves.Count || _game.IsOver) break; // out of step: ignore
+                    if (!Notation.TryParseUci(_game.Position, m.GetProperty("uci").GetString() ?? "", out var move)) { _error = "Your friend sent a move that isn't legal here."; break; }
+                    Apply(move);
+                    break;
+                case "resign":
+                    if (!_game.IsOver) { _game.End(GameResult.Win(_me, GameEndReason.Resignation)); await GameOver(); }
+                    break;
+                case "draw-offer": _drawOffered = Them; break;
+                case "draw-decline": if (_drawOffered == _me) _drawOffered = null; break;
+                case "draw-accept":
+                    if (_drawOffered == _me && !_game.IsOver) { _game.End(GameResult.Draw(GameEndReason.Agreement)); await GameOver(); }
+                    break;
+                case "rematch":
+                    if (_rematchAsked == _me) await StartRematch();
+                    else _rematchAsked = Them;
+                    break;
+                case "busy":
+                    _error = "That game already has two players.";
+                    _phase = Phase.Disconnected;
+                    break;
+            }
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { }
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnClosed()
+    {
+        if (_phase == Phase.Playing || _phase == Phase.Connecting)
+        {
+            _phase = Phase.Disconnected;
+            await SaveGame();
+        }
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public Task OnError(string message)
+    {
+        _error = message;
+        if (_phase == Phase.Connecting) _phase = Phase.Disconnected;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    // ------------------------------------------------------------ game
+
+    private void NewGame(Color me)
+    {
+        _me = me;
+        _game = new ChessGame();
+        _tracker.Reset(_game.Position);
+        _drawOffered = _rematchAsked = null;
+        _saved = false;
+        _selected = -1; _dests = null; _pendingPromotion = null;
+        _phase = Phase.Playing;
+        _positionKey++;
+    }
+
+    private async Task StartRematch()
+    {
+        // The host swaps colours and starts; the guest waits for "start".
+        if (_isHost)
+        {
+            _hostWasWhite = !_hostWasWhite;
+            NewGame(_hostWasWhite ? Color.White : Color.Black);
+            await Send(new { t = "start", hostWhite = _hostWasWhite, version = 1 });
+        }
+    }
+
+    private async Task Rematch()
+    {
+        if (_rematchAsked == Them)
+        {
+            await Send(new { t = "rematch" });
+            _rematchAsked = null;
+            await StartRematch();
+            return;
+        }
+        _rematchAsked = _me;
+        await Send(new { t = "rematch" });
+    }
+
+    private void Apply(Move move)
+    {
+        var before = _game.Position.Clone();
+        _game.Play(move);
+        _tracker.Apply(before, move);
+        _positionKey++;
+        if (_drawOffered is not null) _drawOffered = null; // a move declines any draw offer
+        _ = Prefs.PlaySound(_game.IsOver ? "gameover" : _game.Position.IsInCheck ? "check" : move.IsCapture ? "capture" : "move");
+        if (_game.IsOver) _ = GameOver();
+    }
+
+    private async Task GameOver() => await SaveGame();
+
+    private async Task SaveGame()
+    {
+        if (_saved || _game.Moves.Count == 0) return;
+        _saved = true;
+        await History.Add(_game, _me == Color.White ? "You" : "Friend", _me == Color.White ? "Friend" : "You", "Online");
+    }
+
+    private async Task MyMove(Move move)
+    {
+        int ply = _game.Moves.Count;
+        Apply(move);
+        await Send(new { t = "move", uci = move.ToUci(), ply });
+    }
+
+    private async Task Resign()
+    {
+        if (_game.IsOver) return;
+        _game.End(GameResult.Win(Them, GameEndReason.Resignation));
+        await Send(new { t = "resign" });
+        await GameOver();
+    }
+
+    private async Task OfferDraw() { _drawOffered = _me; await Send(new { t = "draw-offer" }); }
+
+    private async Task AcceptDraw()
+    {
+        _game.End(GameResult.Draw(GameEndReason.Agreement));
+        await Send(new { t = "draw-accept" });
+        await GameOver();
+    }
+
+    private async Task DeclineDraw() { _drawOffered = null; await Send(new { t = "draw-decline" }); }
+
+    // ------------------------------------------------------------ input
+
+    private void ClearSelection() { _selected = -1; _dests = null; }
+
+    private void OnSquareDown(int sq)
+    {
+        _clickedSelected = false;
+        if (MovableColor is not Color mine) { ClearSelection(); return; }
+        if (_selected >= 0 && _dests!.Contains(sq)) { _ = TryMove(_selected, sq); return; }
+        if (_game.Position[sq].IsColor(mine))
+        {
+            _clickedSelected = _selected == sq;
+            _selected = sq;
+            _dests = _game.Position.GetLegalMoves().Where(m => m.From == sq).Select(m => m.To).ToHashSet();
+        }
+        else ClearSelection();
+    }
+
+    private void OnSquareUp((int From, int To, bool Dragged) e)
+    {
+        if (e.Dragged)
+        {
+            if (e.To >= 0 && e.To != e.From && _selected == e.From && _dests!.Contains(e.To)) _ = TryMove(e.From, e.To);
+        }
+        else if (_clickedSelected && e.From == _selected) ClearSelection();
+        _clickedSelected = false;
+    }
+
+    private async Task TryMove(int from, int to)
+    {
+        var candidates = _game.Position.GetLegalMoves().Where(m => m.From == from && m.To == to).ToList();
+        ClearSelection();
+        if (candidates.Count == 0) return;
+        if (candidates.Any(m => m.IsPromotion)) { _pendingPromotion = (from, to); StateHasChanged(); return; }
+        await MyMove(candidates[0]);
+        StateHasChanged();
+    }
+
+    private async Task OnPromotion(PieceType type)
+    {
+        if (_pendingPromotion is not { } pp) return;
+        _pendingPromotion = null;
+        if (type != PieceType.None && _game.Position.TryFindLegalMove(pp.From, pp.To, type, out var m)) await MyMove(m);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { if (_module is not null) { await _module.InvokeVoidAsync("close"); await _module.DisposeAsync(); } }
+        catch (JSDisconnectedException) { }
+        _self?.Dispose();
+    }
+}

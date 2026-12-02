@@ -1214,3 +1214,17 @@ svg .stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap:
 .pz-bots .chips-row { margin: 10px 0 6px; flex-wrap: wrap; }
 .pz-bots .note { margin: 8px 0 0; }
 .puzzles .credit { font-size: 12px; color: var(--text-dim); padding: 0 4px; }
+
+/* ---------------------------------------------------------------- Online */
+.online-panel { padding: 14px 16px; }
+.online-panel h1 { font-size: 20px; margin: 0 0 8px; color: var(--text-strong); }
+.online-panel .control-row { margin-top: 12px; }
+.online-strip { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.online-strip .pname { font-weight: 600; color: var(--text-strong); }
+.online-strip .thinking-dot { font-size: 12px; color: var(--good); }
+.link-box input { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel-2); color: var(--text-strong); font: inherit; font-size: 13px; }
+.status-line { font-weight: 600; color: var(--text-strong); margin: 4px 0 8px; }
+.moves-line { font-size: 13px; line-height: 1.6; max-height: 160px; overflow-y: auto; color: var(--text); word-spacing: 2px; }
+.online-panel .offer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.note.error { color: var(--bad); }
+.online .credit { font-size: 12px; color: var(--text-dim); padding: 0 4px; }
