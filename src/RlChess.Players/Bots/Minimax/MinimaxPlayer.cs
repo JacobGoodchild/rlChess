@@ -16,6 +16,21 @@ public class MinimaxPlayer : IPlayer
         Depth = depth;
         _random = new Random();
     }
+
+    public int PieceValue(PieceType type)
+    {
+        int pieceScore = type switch
+        {
+            PieceType.Pawn => 100,
+            PieceType.Knight => 300,
+            PieceType.Bishop => 300,
+            PieceType.Rook => 500,
+            PieceType.Queen => 900,
+            _ => 0
+        };
+
+        return pieceScore;
+    }
     
     public int Evaluate(Position position)
     {
@@ -23,17 +38,9 @@ public class MinimaxPlayer : IPlayer
         
         for (int i = 0; i < 64; i++)
         {
-            Piece piece = position[i]; 
+            Piece piece = position[i];
 
-            int pieceScore = piece.Type() switch
-            {
-                PieceType.Pawn => 100,
-                PieceType.Knight => 300,
-                PieceType.Bishop => 300,
-                PieceType.Rook => 500,
-                PieceType.Queen => 900,
-                _ => 0
-            };
+            int pieceScore = PieceValue(piece.Type());
 
             if (piece.Color() == Color.Black)
             {
@@ -44,6 +51,19 @@ public class MinimaxPlayer : IPlayer
         }
 
         return score;
+    }
+
+    public int GetOrderingScore(Position position, Move move)
+    {
+        if (move.IsCapture)
+        {
+            int score = 10 * PieceValue(position[move.To].Type()) - PieceValue(position[move.From].Type());
+            return score;
+        }
+        else
+        {
+            return 0;
+        }
     }
 
     public int Minimax(Position position, int depth, int alpha, int beta)
@@ -90,7 +110,12 @@ public class MinimaxPlayer : IPlayer
             return Evaluate(position);
         }
 
-        foreach (Move move in moves)
+        var sorted = moves.OrderByDescending(m => GetOrderingScore(position, m)).ToList();
+        
+        
+        //loop through moves
+
+        foreach (Move move in sorted)
         {
             position.MakeMove(move);
 
@@ -120,7 +145,7 @@ public class MinimaxPlayer : IPlayer
                 {
                     bestScore = score;
                     
-                    alpha = Math.Min(beta, bestScore); //find the best score black is guarenteed
+                    beta = Math.Min(beta, bestScore); //find the best score black is guarenteed
 
                     if (alpha >= beta) //break if white has something better
                     {
