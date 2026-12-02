@@ -362,6 +362,35 @@ Ctrl+C stops it after the current game; `--minutes 60` stops it after an hour.
 *Lichess bot* → *Run workflow*, choose the bot and how long (up to 5½ hours). The games are attached
 to the run when it finishes.
 
+## Training data for a learning bot
+
+For a bot that learns (a neural network, say), the Arena can make labelled positions:
+
+    dotnet run --project src/RlChess.Arena -c Release -- datagen --positions 100000 --out training-data.csv
+
+Stockfish (installed separately) plays itself from varied openings, and every position is saved as
+one CSV line `fen,score,best,result`:
+- `score`: Stockfish's evaluation in centipawns **from White's point of view** (+100 ≈ a pawn up for White),
+- `best`: Stockfish's best move (UCI, e.g. `e2e4`),
+- `result`: how that game ended for White (1 win, 0.5 draw, 0 loss).
+
+By default only "quiet" positions are kept (not in check, best move isn't a capture), the usual
+choice for training an evaluation; `--all` keeps everything. Roughly 250 positions a second on
+4 cores. Or let GitHub make a big file: Actions tab → *Training data* → *Run workflow*.
+
+Reading it from C# (`src/RlChess.Engine/TrainingSet.cs`):
+
+```csharp
+foreach (var sample in TrainingSet.Read("training-data.csv"))
+{
+    float[] input = TrainingSet.Planes(sample.ToPosition()); // 768 zeros/ones: 12 piece kinds × 64 squares
+    double target = sample.ScoreAsWinChance();               // Stockfish's score as 0..1 for White
+    double outcome = sample.Result;                          // what actually happened
+}
+```
+
+Nothing in rlChess uses this data by itself; it's there for when you want it.
+
 ## Using the website
 
 - **New game:** play *vs computer* (pick the opponent, its level if it has levels, and your colour),

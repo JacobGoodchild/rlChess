@@ -1,0 +1,46 @@
+name: Training data
+
+# Makes a training data file for a learning bot on GitHub's computers (Stockfish self-play,
+# every position labelled with its score, best move and the game's result). Start it from the
+# Actions tab: "Training data" → "Run workflow". The file is attached to the run (zipped).
+
+on:
+  workflow_dispatch:
+    inputs:
+      positions:
+        description: 'How many positions (1,000,000 takes about an hour)'
+        required: true
+        default: '1000000'
+      nodes:
+        description: 'Stockfish nodes per move (more = better labels, slower)'
+        required: true
+        default: '5000'
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Stockfish (labels the positions; not part of the repo)
+        run: sudo apt-get update -q && sudo apt-get install -y -q stockfish
+
+      - name: Generate
+        env:
+          POSITIONS: ${{ github.event.inputs.positions }}
+          NODES: ${{ github.event.inputs.nodes }}
+        run: |
+          dotnet build src/RlChess.Arena -c Release
+          dotnet src/RlChess.Arena/bin/Release/net10.0/RlChess.Arena.dll datagen --positions "$POSITIONS" --nodes "$NODES" --threads all --out training-data.csv
+          echo "Made $(($(wc -l < training-data.csv) - 1)) positions." >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-data
+          path: training-data.csv
+          retention-days: 90
