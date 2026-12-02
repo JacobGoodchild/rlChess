@@ -7,6 +7,12 @@ namespace RlChess.Engine;
 /// </summary>
 public sealed record Puzzle(string Id, string Fen, IReadOnlyList<string> Moves, int Rating, IReadOnlyList<string> Themes)
 {
+    /// <summary>Extra words about where the puzzle came from (e.g. which bot missed it), or null.</summary>
+    public string? Note { get; init; }
+
+    /// <summary>Puzzles mined from your bots' games have no rating (0).</summary>
+    public bool Rated => Rating > 0;
+
     /// <summary>The position the solver faces (after the opponent's setup move).</summary>
     public Position Start()
     {
@@ -31,7 +37,7 @@ public sealed record Puzzle(string Id, string Fen, IReadOnlyList<string> Moves, 
         var moves = p[2].Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (moves.Length < 2) return null;
         var themes = p.Length > 4 ? p[4].Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
-        return new Puzzle(p[0], p[1], moves, rating, themes);
+        return new Puzzle(p[0], p[1], moves, rating, themes) { Note = p.Length > 5 && p[5].Length > 0 ? p[5] : null };
     }
 
     public static List<Puzzle> ParseAll(string text) =>
@@ -171,4 +177,55 @@ public static class PuzzleRating
         double info = all.Sum(x => { double e = Ratings.Expected(r - x.Item1); return e * (1 - e); });
         return (r, 1.96 * scale / Math.Sqrt(info));
     }
+}
+
+/// <summary>
+/// Finds puzzles in games: moments where the side to move had exactly one clearly winning move
+/// (judged by an analysis engine) and didn't play it. Used to turn your bots' missed chances into
+/// puzzles. The line is extended while the solver keeps having a single winning move (up to 3 moves).
+/// </summary>
+public static class PuzzleMiner
+{
+    /// <summary>One clearly winning move, and every other move much worse.</summary>
+    public static bool IsUniqueWin(PositionEval e) =>
+        e.BestMove is not null && e.Score.WinPercent >= 75 && e.SecondScore is { } second && second.WinPercent <= 55;
+
+    /// <summary>
+    /// Tries to make a puzzle at <paramref name="ply"/> of <paramref name="game"/> (the mover there is the
+    /// one who should find the move). Returns null if there's no clear unique win, or the mover found it.
+    /// </summary>
+    public static async Task<Puzzle?> TryAt(Game game, int ply, IAnalysisEngine engine, AnalysisLimit limit, string note, CancellationToken ct = default)
+    {
+        if (ply < 1 || ply >= game.Moves.Count) return null;
+        var position = game.PositionAt(ply);
+        var eval = await engine.AnalyseAsync(position, limit with { Lines = 2 }, null, ct);
+        if (!IsUniqueWin(eval) || eval.BestMove == game.Moves[ply]) return null;
+
+        var before = game.PositionAt(ply - 1);
+        var moves = new List<string> { game.Moves[ply - 1].ToUci(), eval.BestMove!.Value.ToUci() };
+        var p = position.Clone();
+        p.MakeMove(eval.BestMove.Value);
+        for (int extra = 0; extra < 2 && !p.GetResult().IsOver; extra++)
+        {
+            var reply = await engine.AnalyseAsync(p, limit with { Lines = 1 }, null, ct);
+            if (reply.BestMove is not { } r) break;
+            var q = p.Clone();
+            q.MakeMove(r);
+            if (q.GetResult().IsOver) break;
+            var next = await engine.AnalyseAsync(q, limit with { Lines = 2 }, null, ct);
+            if (!IsUniqueWin(next)) break;
+            moves.Add(r.ToUci());
+            moves.Add(next.BestMove!.Value.ToUci());
+            q.MakeMove(next.BestMove.Value);
+            p = q;
+        }
+        var themes = new List<string> { "fromBotGame" };
+        if (p.IsCheckmate) themes.Add("mate");
+        string id = "b" + ((uint)HashCode.Combine(before.ToFen(), string.Join(' ', moves))).ToString("x8")[..6];
+        return new Puzzle(id, before.ToFen(), moves, 0, themes) { Note = note };
+    }
+
+    /// <summary>A line of <c>bot-puzzles.tsv</c> (same columns as puzzles.tsv, plus the note).</summary>
+    public static string ToTsv(Puzzle p) =>
+        $"{p.Id}\t{p.Fen}\t{string.Join(' ', p.Moves)}\t{p.Rating}\t{string.Join(' ', p.Themes)}\t{p.Note}";
 }

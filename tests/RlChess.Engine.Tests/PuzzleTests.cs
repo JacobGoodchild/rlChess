@@ -74,3 +74,43 @@ public class PuzzleTests
         Assert.True(m < 200);
     }
 }
+
+public class PuzzleMinerTests
+{
+    /// <summary>Says Ra8 is the only winning move where White can play it; everything else is level.</summary>
+    private sealed class FakeEngine : IAnalysisEngine
+    {
+        public string Name => "fake";
+        public Task<PositionEval> AnalyseAsync(Position p, AnalysisLimit limit, Action<PositionEval>? progress, CancellationToken ct)
+        {
+            if (p.SideToMove == Color.White && p.TryFindLegalMove(Square.Parse("a1"), Square.Parse("a8"), PieceType.None, out var m))
+                return Task.FromResult(new PositionEval(EvalScore.MateIn(1), m, EvalScore.FromCentipawns(0)));
+            return Task.FromResult(new PositionEval(EvalScore.FromCentipawns(0), p.GetLegalMoves()[0], EvalScore.FromCentipawns(0)));
+        }
+    }
+
+    [Fact]
+    public async Task MissedMateBecomesAPuzzle()
+    {
+        var game = new Game("6k1/5ppp/8/8/8/8/5PPP/R5K1 b - - 0 1");
+        game.Play("g8h8"); // Black's move (the set-up)
+        game.Play("g1f1"); // White misses Ra8#
+        var puzzle = await PuzzleMiner.TryAt(game, 1, new FakeEngine(), new AnalysisLimit(Depth: 1), "Bot played Kf1 here.");
+        Assert.NotNull(puzzle);
+        Assert.Equal(["g8h8", "a1a8"], puzzle!.Moves);
+        Assert.False(puzzle.Rated);
+        Assert.Contains("mate", puzzle.Themes);
+        var back = Puzzle.Parse(PuzzleMiner.ToTsv(puzzle))!;
+        Assert.Equal("Bot played Kf1 here.", back.Note);
+        Assert.True(new PuzzleAttempt(back).Play(Notation.ParseUci(back.Start(), "a1a8")).Verdict == PuzzleAttempt.Verdict.Solved);
+    }
+
+    [Fact]
+    public async Task FoundMoveIsNotAPuzzle()
+    {
+        var game = new Game("6k1/5ppp/8/8/8/8/5PPP/R5K1 b - - 0 1");
+        game.Play("h7h6");
+        game.Play("a1a8");
+        Assert.Null(await PuzzleMiner.TryAt(game, 1, new FakeEngine(), new AnalysisLimit(Depth: 1), ""));
+    }
+}

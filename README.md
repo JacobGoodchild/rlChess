@@ -404,7 +404,14 @@ on 100 puzzles to get its puzzle rating. In the console, with a breakdown by dif
 
     dotnet run --project src/RlChess.Arena -c Release -- puzzles --bot minimax:3 --verbose
 
-Without `--bot` it tests all your bots and saves `wwwroot/puzzle-ratings.json`, shown in the Bots
+**From your bots' mistakes:** `mine-puzzles` has your bots play each other and Random, then
+Stockfish finds every moment where one of your bots had exactly one clearly winning move and missed
+it. Those become puzzles too: Puzzles page → *Your bots' misses* (unrated; after solving, it tells you
+what your bot played instead). Saved to `wwwroot/bot-puzzles.tsv`; redone automatically after a bot change.
+
+    dotnet run --project src/RlChess.Arena -c Release -- mine-puzzles --games 600
+
+Without `--bot`, the `puzzles` command tests all your bots and saves `wwwroot/puzzle-ratings.json`, shown in the Bots
 page's *Puzzles* column (this also happens automatically on GitHub after a bot change). The puzzle
 file is rebuilt with `tools/make-puzzles.py` (instructions inside).
 

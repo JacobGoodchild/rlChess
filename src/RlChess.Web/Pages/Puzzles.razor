@@ -36,6 +36,13 @@
                 </div>
             </div>
             <div class="pz-stats">@_done solved or tried · streak @_streak @if (_best > 0) { <span>· best @_best</span> }</div>
+            @if (_botPuzzles.Count > 0)
+            {
+                <div class="segmented pz-source">
+                    <button class="seg @(!_fromBots ? "chosen" : "")" @onclick="() => SetSource(false)">Lichess puzzles</button>
+                    <button class="seg @(_fromBots ? "chosen" : "")" title="Moments where one of your bots had a winning move and missed it (no rating change)" @onclick="() => SetSource(true)">Your bots' misses (@_botPuzzles.Count)</button>
+                </div>
+            }
 
             @if (_attempt is null)
             {
@@ -66,7 +73,14 @@
                     }
                 </div>
                 <div class="pz-meta">
-                    Puzzle rated <b>@p.Rating</b>@(" ")
+                    @if (!p.Rated)
+                    {
+                        <span>From your bots' games (unrated). </span>
+                        @if (_status is Status.Solved or Status.Shown && p.Note is not null) { <b>@p.Note</b> }
+                    }
+                    else
+                    {
+                    <span>Puzzle rated <b>@p.Rating</b>@(" ")</span>
                     @if (_status is Status.Solved or Status.Shown || _revealThemes)
                     {
                         <span> · @string.Join(", ", p.Themes.Take(4).Select(Puzzle.ThemeName))</span>
@@ -74,6 +88,7 @@
                     else
                     {
                         <button class="linkish" @onclick="() => _revealThemes = true">show theme</button>
+                    }
                     }
                 </div>
 
@@ -91,7 +106,7 @@
                     }
                 </div>
                 <div class="pz-links">
-                    <a href="@p.LichessUrl" target="_blank" rel="noopener">Puzzle @p.Id on lichess</a>
+                    @if (p.Rated) { <a href="@p.LichessUrl" target="_blank" rel="noopener">Puzzle @p.Id on lichess</a> } else { <span></span> }
                     <button class="linkish" @onclick="() => _orientation = _orientation.Opponent()">flip board</button>
                 </div>
             }
@@ -141,6 +156,8 @@
     private double? _lastChange;
     private int _done, _streak, _best;
     private readonly List<string> _seen = new();
+    private List<Puzzle> _botPuzzles = new();
+    private bool _fromBots;
     private string? _error;
     private readonly Random _rng = new();
 
@@ -167,11 +184,28 @@
         if (await Prefs.Get("puzzle.seen") is { Length: > 0 } seen) _seen.AddRange(seen.Split(','));
         var all = await Bank.LoadAsync();
         if (all.Count == 0) { _error = "Couldn't load the puzzles."; return; }
+        _botPuzzles = await Bank.LoadBotPuzzlesAsync();
+        await NextPuzzle();
+    }
+
+    private async Task SetSource(bool fromBots)
+    {
+        if (_fromBots == fromBots) return;
+        _fromBots = fromBots;
         await NextPuzzle();
     }
 
     private async Task NextPuzzle()
     {
+        if (_fromBots && _botPuzzles.Count > 0)
+        {
+            var fresh = _botPuzzles.Where(p => !_seen.Contains(p.Id)).ToList();
+            if (fresh.Count == 0) fresh = _botPuzzles;
+            var bp = fresh[_rng.Next(fresh.Count)];
+            _seen.Add(bp.Id);
+            await Load(bp);
+            return;
+        }
         var all = await Bank.LoadAsync();
         Puzzle? pick = null;
         for (int width = 75; pick is null && width < 4000; width *= 2)
@@ -311,7 +345,7 @@
     {
         if (_counted || _attempt is null) return;
         _counted = true;
-        if (_helped) return;
+        if (_helped || !_attempt.Puzzle.Rated) return;
         double before = _rating;
         _rating = PuzzleRating.Update(_rating, _done, _attempt.Puzzle.Rating, solved);
         _lastChange = _rating - before;

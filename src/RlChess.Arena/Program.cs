@@ -33,6 +33,7 @@ if (args.Length >= 1 && args[0] == "openings") return OpeningsCommand.Run(args[1
 if (args.Length >= 1 && args[0] == "sprt") return SprtCommand.Run(args[1..]);
 if (args.Length >= 1 && args[0] == "datagen") return DatagenCommand.Run(args[1..]);
 if (args.Length >= 1 && args[0] == "puzzles") return PuzzlesCommand.Run(args[1..]);
+if (args.Length >= 1 && args[0] == "mine-puzzles") return MinePuzzlesCommand.Run(args[1..]);
 if (args.Length >= 1 && args[0] == "lichess") return LichessCommand.RunAsync(args[1..]).GetAwaiter().GetResult();
 
 // "perft <depth> [fen]": count move sequences (checks move generation and measures speed).
@@ -259,6 +260,8 @@ static void PrintHelp()
               puzzles [--bot id[:level],...] [--count 600] [--verbose]
                                     tactics test: each bot tries lichess puzzles from easy to very hard and gets a
                                     puzzle rating. Without --bot, tests all your bots and saves for the Bots page.
+              mine-puzzles [--games 120] [--bots minimax,greedy] [--depth 12]
+                                    turn your bots' missed winning moves into puzzles (website: Puzzles → your bots' misses)
               bench <id[:level]> [--positions N] [--seed N]
                                     time how long a player takes per move (and positions/sec)
               ratings [--games N] [--players a,b:3,...] [--stockfish 1320,1500 | --random-anchor] [--out file] [--threads N]

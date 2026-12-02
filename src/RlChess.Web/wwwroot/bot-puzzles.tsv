@@ -1,0 +1,92 @@
+b05474c	8/3k4/8/6P1/8/K7/8/8 b - - 4 42	d7c7 g5g6	0	fromBotGame	Greedy played Ka4 here (against Greedy).
+b062f0a	4k3/8/5n2/6R1/8/b7/4P2P/3K4 b - - 0 31	f6e4 g5e5 e8f8 e5e4	0	fromBotGame	Greedy played Rg4 here (against Greedy v1).
+b078b74	3k4/8/8/7P/8/8/5K2/8 b - - 5 69	d8d7 h5h6	0	fromBotGame	Greedy played Kf3 here (against Greedy).
+b0b7535	rn2k3/8/8/1pp2P1N/8/1P6/P6P/3K2R1 b - - 1 24	a8a2 g1g8	0	fromBotGame	Greedy played Ke1 here (against Greedy v2).
+b0ea117	1r3k2/8/8/Rp6/1n1qP3/8/3KB2r/1N1QR3 w - - 2 29	d2c1 b8c8	0	fromBotGame	Minimax (level 2) played Qe3+ here (against Minimax v1 (level 2)).
+b1098cf	r1bqkb1r/pp3ppp/3ppn2/6B1/3nP3/2N5/PPPQ1PPP/R3KB1R w KQkq - 0 2	g5f6 d8f6	0	fromBotGame	Minimax (level 2) played gxf6 here (against Greedy v1).
+b11d666	8/k7/3K4/8/p7/8/8/8 w - - 4 82	d6c5 a4a3 c5c4 a3a2	0	fromBotGame	Greedy played Kb8 here (against Greedy).
+b1c8698	5bnr/6p1/7p/8/6P1/4kq2/1Q6/1B4K1 w - - 12 89	b2c1 e3d4	0	fromBotGame	Minimax (level 2) played Ke2 here (against Minimax v1 (level 2)).
+b1ed0f3	1k6/8/8/8/8/4p3/8/K7 w - - 0 100	a1b1 e3e2	0	fromBotGame	Greedy played Kb7 here (against Greedy v1).
+b204c90	8/8/8/1P1k1K2/8/8/8/8 b - - 3 85	d5d4 b5b6	0	fromBotGame	Greedy played Kg4 here (against Greedy).
+b223940	6R1/8/7k/1B2q3/1n6/2r5/3N3r/1K1Q1R2 w - - 0 38	b5c6 c3a3	0	fromBotGame	Minimax (level 2) played Rxc6 here (against Minimax v1 (level 2)).
+b2499b2	7K/8/8/8/8/7P/3k4/8 b - - 17 66	d2e2 h3h4 e2f3 h4h5 f3g4 h5h6	0	fromBotGame	Greedy played Kh7 here (against Greedy).
+b24f47f	3K4/8/pk6/p5P1/8/8/8/8 b - - 5 72	b6b7 g5g6	0	fromBotGame	Greedy played Kd7 here (against Greedy).
+b263944	8/2k5/8/8/5P2/8/8/3K4 b - - 2 38	c7b6 d1e2 b6c6 e2f3 c6d7 f3g4	0	fromBotGame	Greedy played f5 here (against Greedy v1).
+b27a3d0	8/8/8/6k1/8/7p/8/3K4 w - - 0 67	d1e1 h3h2	0	fromBotGame	Greedy played Kf4 here (against Greedy v2).
+b2c3df8	8/8/8/8/4K2p/1k6/8/8 w - - 1 54	e4d3 h4h3	0	fromBotGame	Greedy played Ka4 here (against Greedy v2).
+b310058	8/8/8/P7/3k4/8/4K3/8 b - - 5 33	d4c4 a5a6	0	fromBotGame	Greedy played Kd1 here (against Greedy v2).
+b324aba	8/8/8/P7/4k3/8/3K4/8 b - - 3 32	e4d4 a5a6 d4d5 a6a7	0	fromBotGame	Greedy played Ke2 here (against Greedy v2).
+b39730a	8/7k/8/5P1P/8/8/8/2K5 b - - 0 67	h7h6 f5f6 h6h5 f6f7	0	fromBotGame	Greedy played Kd1 here (against Greedy v1).
+b3a8d24	8/8/8/1P1k4/8/6K1/8/8 b - - 7 87	d5e4 b5b6	0	fromBotGame	Greedy played Kh2 here (against Greedy).
+b3d49ef	1k6/8/8/2K5/p7/8/8/8 w - - 6 83	c5d5 a4a3	0	fromBotGame	Greedy played Kb7 here (against Greedy).
+b3ea894	r1bq3r/p2np2p/2pp2p1/6k1/4P3/7Q/PbP2PPP/RN2K2R w KQ - 2 8	h3e3 g5f6	0	fromBotGame	Minimax (level 2) played Kg4 here (against Minimax (level 2)).
+b3f775a	7n/5k2/1r6/1pP4p/4P3/3K3n/8/8 w - - 1 27	c5b6 h8g6	0	fromBotGame	Greedy played Ng5 here (against Greedy v2).
+b4061ff	8/8/4k3/7p/1K6/8/8/8 w - - 4 61	b4c3 h5h4	0	fromBotGame	Greedy played Kf6 here (against Greedy v2).
+b4128ff	4K3/pk6/8/p5P1/8/8/8/8 b - - 2 69	a7a6 g5g6 a5a4 g6g7	0	fromBotGame	Greedy played Kd8 here (against Greedy).
+b42b1fd	r1b1k3/pp3p2/2p4b/2p5/8/1P6/P1P2KP1/RN3BN1 w q - 0 11	c2c4 h6g7	0	fromBotGame	Greedy played Rb8 here (against Greedy v2).
+b430cab	rnbqkb1r/ppp1p1pp/3p1n2/8/7P/3B1QP1/PPP2P2/RNB1K1NR b KQkq - 0 4	f6d7 f3h5	0	fromBotGame	Minimax (level 2) played Qf4 here (against Greedy v2).
+b462f10	2k5/8/8/8/5p2/K7/8/8 w - - 7 60	a3b2 f4f3 b2c2 f3f2	0	fromBotGame	Greedy played Kd8 here (against Greedy v2).
+b476850	r4rk1/pp1bbpp1/1qnppn1p/8/4PP2/P1N5/1PPBB1PP/R1NQ1R1K b - - 4 5	b6b2 c1b3	0	fromBotGame	Minimax (level 2) played Kg1 here (against Minimax (level 2)).
+b4d168f	rnb1k1nr/pp2ppbp/3p2p1/q7/5B2/1NP1P2P/PP2BPP1/RN1QK2R b KQkq - 2 4	a5f5 e2g4	0	fromBotGame	Minimax (level 2) played Bxd6 here (against Minimax (level 2)).
+b4e6a00	r4k1r/3Q2Rp/n1p4n/1p2P3/8/4NNP1/6K1/1q6 b - - 6 47	b1b2 g2h3	0	fromBotGame	Minimax (level 2) played Kf1 here (against Minimax (level 2)).
+b4ff77f	k7/8/4p3/8/8/4p3/8/K7 w - - 10 77	a1b1 e3e2	0	fromBotGame	Greedy played e5 here (against Greedy v1).
+b5151ba	k2K4/p7/8/p5P1/8/8/8/8 b - - 0 68	a8b7 g5g6	0	fromBotGame	Greedy played Ke8 here (against Greedy).
+b57646e	8/1k6/8/8/5p2/K7/8/8 w - - 1 57	a3b4 f4f3 b4c4 f3f2	0	fromBotGame	Greedy played Ka8 here (against Greedy v2).
+b5dedcf	8/3k4/5P2/8/8/2K5/8/8 b - - 6 88	d7c7 f6f7	0	fromBotGame	Greedy played Kd2 here (against Greedy).
+b62a87f	8/2k5/5P2/8/8/8/3K4/8 b - - 8 89	c7c8 f6f7	0	fromBotGame	Greedy played Ke3 here (against Greedy).
+b63a847	3k4/8/8/1K4P1/8/8/8/8 b - - 0 40	d8c7 g5g6 c7d7 g6g7	0	fromBotGame	Greedy played Ka4 here (against Greedy).
+b63dd3f	8/1k6/8/3K4/p7/8/8/8 w - - 8 84	d5c5 a4a3 c5c4 a3a2	0	fromBotGame	Greedy played Ka6 here (against Greedy).
+b64bfa8	1n6/5k2/1K6/8/8/8/2b5/8 w - - 1 33	b6b7 b8d7	0	fromBotGame	Greedy played Kg6 here (against Greedy v2).
+b66b0e7	r5n1/ppp2p2/4k3/8/NP4PK/P7/2P2P1P/R1B4q w - - 0 20	a4c5 e6d5	0	fromBotGame	Minimax (level 2) played Ke7 here (against Minimax v1 (level 2)).
+b681ded	r4k1r/pp3p1p/6p1/8/PP2n3/6P1/4KP1P/R1BR4 w - - 3 19	f2f4 e4c3 e2f3 c3d1	0	fromBotGame	Greedy played Nxg3+ here (against Greedy).
+b6a2255	8/p1p5/P1p2k2/2P5/8/4n1p1/8/RN2K3 w Q - 16 35	b1d2 e3c2	0	fromBotGame	Greedy played Nc4 here (against Greedy v1).
+b6f0422	2k5/8/8/7P/8/8/8/6K1 b - - 3 68	c8d8 h5h6	0	fromBotGame	Greedy played Kf2 here (against Greedy).
+b6fdd20	8/8/7p/5p2/5K2/7P/5P2/3k4 b - - 7 32	d1e1 h3h4 h6h5 f4f5	0	fromBotGame	Greedy played Kxf5 here (against Greedy v2).
+b704f5a	5bnr/6p1/7p/8/6P1/4kq2/2Q5/1B4K1 w - - 18 92	c2c3 e3f4	0	fromBotGame	Minimax (level 2) played Ke2 here (against Minimax v1 (level 2)).
+b75a8ff	1k6/8/p7/p2K2P1/8/8/8/8 b - - 11 75	b8c7 g5g6	0	fromBotGame	Greedy played Kc4 here (against Greedy).
+b77a765	2b4r/4k1pp/3p4/8/1P3PP1/3P3P/P5K1/4R3 b - - 1 19	c8e6 f4f5	0	fromBotGame	Greedy played Rxe6+ here (against Greedy v1).
+b7f6027	8/3k4/8/5K2/8/5p2/8/8 w - - 13 89	f5g4 f3f2	0	fromBotGame	Greedy played Ke6 here (against Greedy v2).
+b7fd9eb	r3k2r/3Q2Rp/n1p4n/1p2P3/8/q4P2/6P1/3N1KN1 b - - 2 40	e8f8 e5e6	0	fromBotGame	Minimax (level 2) played f4 here (against Minimax (level 2)).
+b803ff2	8/5k2/8/8/8/p3K3/8/8 w - - 1 59	e3d4 a3a2	0	fromBotGame	Greedy played Ke7 here (against Greedy).
+b81daa7	3Q4/2k5/8/7P/8/8/6K1/8 b - - 4 66	c7d8 h5h6 d8e8 h6h7	0	fromBotGame	Greedy played Kh1 here (against Greedy).
+b8fa574	1nb1k1nr/1p3ppp/8/8/7P/5P2/R4PP1/4KB1R b Kk - 0 10	f7f6 a2a8 e8d7 a8b8 d7c7 b8a8	0	fromBotGame	Greedy played Rc2 here (against Greedy).
+b9034f0	8/1k6/8/4p3/8/8/q7/1K6 w - - 24 96	b1a2 b7c6 a2b2 c6d5	0	fromBotGame	Greedy played e4 here (against Greedy v1).
+b91749a	8/8/8/P7/8/4k3/8/2K5 b - - 1 31	e3e4 a5a6	0	fromBotGame	Greedy played Kd2 here (against Greedy v2).
+b91f991	3n4/2p2p2/R4P2/3k4/6p1/2r5/7R/4K3 w - - 0 25	h2h1 c3c1 e1f2 c1h1	0	fromBotGame	Greedy played Ra3 here (against Greedy v1).
+b92a0c2	8/1k6/8/8/4p3/8/K7/8 w - - 0 97	a2a1 e4e3 a1b2 e3e2	0	fromBotGame	Greedy played Kc8 here (against Greedy v1).
+b945ff2	4k3/1p2r3/6K1/2R5/8/7P/8/8 b - - 0 29	e7f7 c5c8 e8d7 g6f7 d7c8 h3h4	0	fromBotGame	Greedy played Rf5 here (against Greedy v2).
+b95f125	8/8/4k3/8/2K4p/8/8/8 w - - 0 64	c4d3 h4h3	0	fromBotGame	Greedy played Kf5 here (against Greedy v2).
+b9690c2	8/8/8/6p1/4k3/8/8/6K1 w - - 7 144	g1f1 e4f3	0	fromBotGame	Greedy played Ke5 here (against Greedy v2).
+b9acc8e	8/4k3/8/7p/8/8/8/3K4 w - - 1 54	d1c1 h5h4 c1d2 h4h3 d2e2 h3h2	0	fromBotGame	Greedy played Ke8 here (against Greedy v1).
+ba38328	8/8/8/5P1k/8/8/2K5/8 b - - 1 69	h5g4 f5f6 g4h5 f6f7	0	fromBotGame	Greedy played Kd1 here (against Greedy v1).
+ba40a58	r1n2kqr/6p1/3bp1Qp/p4p1P/3P3N/1P2P2R/3B1PP1/3K1R2 w - - 0 30	h4f3 c8e7	0	fromBotGame	Minimax (level 2) played Ke7 here (against Minimax v1 (level 2)).
+bafba8d	8/2p1k3/4p2P/6K1/8/1b6/8/8 b - - 4 28	e7d8 h6h7	0	fromBotGame	Greedy played Kg6 here (against Greedy).
+bb3d32b	8/5r2/4K1p1/8/k7/8/8/8 w - - 9 30	e6f7 g6g5 f7g6 g5g4 g6f5 g4g3	0	fromBotGame	Greedy played Kb4 here (against Greedy).
+bb60e59	8/4k3/8/2K5/8/5p2/8/8 w - - 5 85	c5d4 f3f2	0	fromBotGame	Greedy played Kd8 here (against Greedy v2).
+bb73123	rnbqr1k1/1p3pbp/p2p2p1/2pP4/P3NP2/2N5/1P2B1PP/R1BQK2R b KQ - 0 2	g7c3 e4c3	0	fromBotGame	Minimax (level 2) played bxc3 here (against Greedy v1).
+bb79ca0	3r2k1/1r3p2/6p1/7p/2P4P/5N2/5R1P/2B3K1 w - - 1 15	h2h3 d8d1 g1g2 d1c1	0	fromBotGame	Greedy played f5 here (against Greedy v1).
+bba3764	r1bqkb1r/pppp1ppp/2n2n2/6N1/2BpP3/8/PPP2PPP/RNBQK2R b KQkq - 0 1	h7h6 g5f7	0	fromBotGame	Minimax (level 2) played Bxf7+ here (against Random).
+bbc6658	8/2k4p/5K2/8/8/7P/8/8 b - - 1 31	c7b7 f6g5 b7c6 g5h6	0	fromBotGame	Greedy played Ke6 here (against Greedy v2).
+bbff78b	5k2/2p5/4p2P/7K/8/1b6/8/8 b - - 2 27	f8e7 h6h7	0	fromBotGame	Greedy played Kg5 here (against Greedy).
+bc00ec2	4k3/2p3K1/4p2P/8/8/1b6/8/8 b - - 8 30	b3c4 h6h7	0	fromBotGame	Greedy played Kg6 here (against Greedy).
+bc23f4f	8/p7/p7/k3K3/6P1/8/8/8 b - - 2 64	a5b6 g4g5	0	fromBotGame	Greedy played Kd6 here (against Greedy).
+bc54b8b	8/8/6k1/8/5P2/5K2/8/8 b - - 17 84	g6h5 f3e4 h5g6 e4e5 g6g7 e5e6	0	fromBotGame	Greedy played f5 here (against Greedy v2).
+bc92f48	8/p7/p7/P1K5/k7/6P1/8/8 b - - 12 61	a4a5 g3g4	0	fromBotGame	Greedy played Kd6 here (against Greedy).
+bcd0bf2	3r4/1r3pk1/6p1/7p/2P4P/5N2/5n1P/2B2RK1 w - - 0 14	f1f2 d8d1 f2f1 d1f1 g1f1 b7b1	0	fromBotGame	Greedy played Kg8 here (against Greedy v1).
+bcf6237	6qr/k7/2QP2p1/1P3p1p/P7/3n3P/3BN1P1/b2K1BNR b - - 0 39	d3f2 d1c1	0	fromBotGame	Minimax (level 2) played Ke1 here (against Minimax (level 2)).
+bcfa03f	3k1b1r/4p1p1/5nBp/5Q2/6P1/5P1P/2P2K2/7q w - - 3 33	f5d3 f6d7	0	fromBotGame	Minimax (level 2) played Kc7 here (against Minimax v1 (level 2)).
+bd00d2d	8/8/7p/5p2/2P1k3/3B3P/5P2/6K1 b - - 1 27	e4d3 c4c5 d3c4 c5c6 c4d5 c6c7	0	fromBotGame	Greedy played Kg2 here (against Greedy v2).
+bd12dbf	8/5K2/k7/7p/7P/8/8/8 b - - 0 34	a6b6 f7g6	0	fromBotGame	Greedy played Kf8 here (against Greedy v2).
+bd2e7f9	8/k2K4/p7/p5P1/8/8/8/8 b - - 3 71	a7b6 g5g6	0	fromBotGame	Greedy played Kd8 here (against Greedy).
+bd32412	r1bqkb1r/ppp2ppp/2n1pn2/3p4/4P3/3P1N2/PPPNBPPP/R1BQK2R b KQkq - 0 1	f6e4 d3e4	0	fromBotGame	Greedy played Nxe4 here (against Greedy v2).
+bd6f951	5k2/p1p5/P1p5/2P5/8/4n1p1/3N4/R3K3 w Q - 10 32	d2b1 e3c2	0	fromBotGame	Greedy played Kg8 here (against Greedy v1).
+be3591b	5k2/2p5/4p2P/3b4/6p1/8/7K/8 b - - 0 24	f8e7 h6h7	0	fromBotGame	Greedy played Kg3 here (against Greedy).
+be64f38	8/2k5/P7/1P3K2/8/3p4/7P/8 b - - 11 42	c7d6 a6a7	0	fromBotGame	Greedy played Ke4 here (against Greedy).
+bef70fa	8/8/P7/1Pk5/8/8/8/7K b - - 2 48	c5b5 a6a7	0	fromBotGame	Greedy played Kh2 here (against Greedy).
+bf10bf0	5k2/p3pp2/P7/2P1P3/2P5/6p1/3K4/8 w - - 0 26	c5c6 f8e8	0	fromBotGame	Greedy played g2 here (against Greedy v1).
+bf14fe8	rnbq1b1r/pppp1kpp/8/4p3/4n3/5N2/PPPP1PPP/RNBQK2R w KQ - 0 3	f3e5 f7g8	0	fromBotGame	Greedy played Ke7 here (against Greedy).
+bf4cb85	5q2/3k4/8/8/8/1K3p2/8/8 w - - 98 119	b3c4 f3f2	0	fromBotGame	Greedy played Kd6 here (against Greedy).
+bf52616	8/k7/8/4p3/8/4p3/8/K7 w - - 2 79	a1b1 e3e2	0	fromBotGame	Greedy played Ka6 here (against Greedy v1).
+bfb454c	3r2k1/1r6/6p1/5p1p/2P4P/5N1P/5R2/2B3K1 w - - 0 16	c4c5 d8d1 g1h2 d1c1	0	fromBotGame	Greedy played Rf7 here (against Greedy v1).
+bfded89	rn1qkbnr/pbppp1p1/1p5p/5p2/2P5/P3PQ2/RP1P1PPP/1NB1KBNR b Kkq - 2 4	b7e4 f3h5 g7g6 h5g6	0	fromBotGame mate	Greedy played Qxe4 here (against Random).
+bfdf76b	8/p1p2k2/P1p5/2P5/8/4n1p1/3N4/R3K3 w Q - 14 34	d2b1 e3c2	0	fromBotGame	Greedy played Kf6 here (against Greedy v1).

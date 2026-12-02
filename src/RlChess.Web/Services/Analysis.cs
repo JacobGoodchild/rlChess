@@ -113,6 +113,17 @@ public sealed class PuzzleBank(HttpClient http)
         catch (Exception) { _loading = null; return []; }
     }
 
+    private Task<List<Puzzle>>? _botLoading;
+
+    /// <summary>Puzzles from your bots' missed chances (wwwroot/bot-puzzles.tsv, from the Arena's mine-puzzles command).</summary>
+    public Task<List<Puzzle>> LoadBotPuzzlesAsync() => _botLoading ??= LoadBot();
+
+    private async Task<List<Puzzle>> LoadBot()
+    {
+        try { return Puzzle.ParseAll(await http.GetStringAsync("bot-puzzles.tsv")); }
+        catch (Exception) { return []; }
+    }
+
     private Task<PuzzleRatings>? _ratings;
 
     /// <summary>Your bots' puzzle ratings from the Arena's puzzles command (wwwroot/puzzle-ratings.json).</summary>
