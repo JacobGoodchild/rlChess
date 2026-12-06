@@ -106,6 +106,7 @@
             </div>
             <div class="head-right">
             @if (Coach.Profiles.Count >= 2) { <button class="btn small" @onclick="() => OpenCompare(null)" title="Compare with another player you've added">⇄ Compare</button> }
+            @if (done > 0) { <button class="btn small" @onclick="Share" title="A picture of this summary to send to a friend (made on this computer)">Share</button> }
             <div class="segmented class-filter">
                 <button class="seg @(_class is null ? "chosen" : "")" @onclick="() => SetClass(null)">All</button>
                 @foreach (var tc in new[] { TimeClass.Bullet, TimeClass.Blitz, TimeClass.Rapid })
@@ -567,6 +568,42 @@
         <p class="note">"Other (positional)" is what no rule could name for sure: slow, quiet mistakes.</p>
     };
 
+    // ================================================================== share
+
+    private async Task Share()
+    {
+        var r = Coach.Report(_class);
+        if (r.Games.Count == 0) return;
+        int bl = r.Findings.Count(f => f.IsBlunder);
+        double bpg = (double)bl / r.Games.Count;
+        var gauges = new List<(string Label, string Text, double Value, string Tone)>
+        {
+            ("Accuracy", $"{r.Accuracy:0}%", r.Accuracy / 100, r.Accuracy >= 80 ? "good" : r.Accuracy >= 70 ? "fair" : "weak"),
+        };
+        if (Rate(r.Converted, r.HadWinning.Count) is double c) gauges.Add(("Converting", $"{c:0}%", c / 100, c >= 80 ? "good" : c >= 65 ? "fair" : "weak"));
+        if (Rate(r.Saved, r.HadLosing.Count) is double sv) gauges.Add(("Saving", $"{sv:0}%", sv / 100, sv >= 30 ? "good" : sv >= 15 ? "fair" : "weak"));
+        gauges.Add(("Blunders / game", bpg.ToString("0.0"), Math.Min(bpg, 3) / 3, bpg <= 0.6 ? "good" : bpg <= 1.2 ? "fair" : "weak"));
+        using var ms = new MemoryStream();
+        using (var w = new System.Text.Json.Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteString("user", Coach.Username + (_class is TimeClass tc ? $" · {tc}" : ""));
+            w.WriteNumber("games", r.Games.Count);
+            w.WriteStartArray("gauges");
+            foreach (var gg in gauges)
+            {
+                w.WriteStartObject();
+                w.WriteString("label", gg.Label); w.WriteString("text", gg.Text); w.WriteNumber("value", gg.Value); w.WriteString("tone", gg.Tone);
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            if (r.Focus is { } f) { w.WriteString("leak", Leaks.Title(f.Leak)); w.WriteString("habit", LeakAdvice.Habit(f.Leak)); }
+            w.WriteString("site", "rlChess coach");
+            w.WriteEndObject();
+        }
+        var result = await Coach.ShareCard(System.Text.Encoding.UTF8.GetString(ms.ToArray()));
+        _dataMessage = result == "downloaded" ? "Picture saved to your downloads." : null;
+    }
     // ================================================================== compare with a friend
 
     private string? _compareWith;

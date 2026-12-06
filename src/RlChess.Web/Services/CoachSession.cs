@@ -443,6 +443,9 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         return games.Count;
     }
 
+    /// <summary>Draws a summary picture and shares or downloads it. Returns "shared", "downloaded" or "cancelled".</summary>
+    public async Task<string> ShareCard(string json) => await (await Db()).InvokeAsync<string>("shareCard", json);
+
     /// <summary>Lets the page read a picked file through the same module.</summary>
     public async Task<string?> ReadFile(Microsoft.AspNetCore.Components.ElementReference input) =>
         await (await Db()).InvokeAsync<string?>("readFile", input);

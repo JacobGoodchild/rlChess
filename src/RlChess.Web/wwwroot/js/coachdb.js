@@ -112,3 +112,48 @@ export function allFrom(name, store) {
     };
   });
 }
+
+// A summary picture to share (drawn here, nothing is uploaded). card: { user, games, gauges: [{label, text, value (0..1), tone}], leak, habit, site }.
+export async function shareCard(json) {
+  const card = JSON.parse(json);
+  const W = 1200, H = 630, c = document.createElement("canvas");
+  c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const font = (w, s) => `${w} ${s}px "Noto Sans", "Segoe UI", system-ui, sans-serif`;
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#1f3550"); bg.addColorStop(0.6, "#262421"); bg.addColorStop(1, "#1b1a17");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#e6e2dc"; g.font = font(700, 44); g.fillText(card.user, 60, 92);
+  g.fillStyle = "#8a8783"; g.font = font(400, 24); g.fillText(`Chess coach report · ${card.games} games`, 60, 132);
+  const tones = { good: "#7aa64a", fair: "#eda100", weak: "#e0654f" };
+  card.gauges.forEach((gg, i) => {
+    const cx = 60 + 135 + i * 270, cy = 300, r = 95;
+    g.lineCap = "round"; g.lineWidth = 20;
+    g.strokeStyle = "rgba(255,255,255,.10)"; g.beginPath(); g.arc(cx, cy, r, Math.PI, 2 * Math.PI); g.stroke();
+    if (gg.value > 0.005) { g.strokeStyle = tones[gg.tone] || "#5aa0ea"; g.beginPath(); g.arc(cx, cy, r, Math.PI, Math.PI + Math.PI * Math.min(1, gg.value)); g.stroke(); }
+    g.textAlign = "center";
+    g.fillStyle = "#e6e2dc"; g.font = font(700, 42); g.fillText(gg.text, cx, cy - 8);
+    g.fillStyle = "#bababa"; g.font = font(600, 22); g.fillText(gg.label, cx, cy + 40);
+    g.textAlign = "left";
+  });
+  if (card.leak) {
+    g.fillStyle = "rgba(255,255,255,.06)"; g.fillRect(60, 400, W - 120, 160);
+    g.fillStyle = "#5aa0ea"; g.fillRect(60, 400, 6, 160);
+    g.fillStyle = "#8a8783"; g.font = font(700, 18); g.fillText("#1 LEAK", 90, 435);
+    g.fillStyle = "#e6e2dc"; g.font = font(700, 32); g.fillText(card.leak, 90, 477);
+    g.fillStyle = "#bababa"; g.font = font(400, 22);
+    const words = ("Habit: " + card.habit).split(" "); let line = "", y = 515;
+    for (const w of words) { if (g.measureText(line + w).width > W - 200) { g.fillText(line, 90, y); line = ""; y += 30; if (y > 550) break; } line += w + " "; }
+    if (y <= 550) g.fillText(line, 90, y);
+  }
+  g.fillStyle = "#8a8783"; g.font = font(400, 20); g.textAlign = "right"; g.fillText(card.site, W - 60, 92); g.textAlign = "left";
+  const blob = await new Promise(r => c.toBlob(r, "image/png"));
+  const file = new File([blob], `chess-report-${card.user}.png`, { type: "image/png" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: `${card.user}'s chess report` }); return "shared"; } catch (e) { if (e.name === "AbortError") return "cancelled"; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  return "downloaded";
+}
