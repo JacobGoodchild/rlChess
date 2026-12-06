@@ -120,6 +120,10 @@
                             @if (step.Source.Best is { } best && res != Result.Found) { <span> The best was <b>@best</b>.</span> }
                         </div>
                         <p class="coach-says">@step.Source.Sentence</p>
+                        <div class="step-type">
+                            <b>@Leaks.Title(step.Source.Cause)@(step.Source.Detection.Motif != Motif.None ? $" · {Tactics.Name(step.Source.Detection.Motif)}" : "")</b>
+                            <span>@LeakAdvice.Habit(step.Source.Cause)</span>
+                        </div>
                         <div class="control-row">
                             <button class="btn primary" @onclick="Next" title="Shortcut: Enter">@(_index + 1 < _steps.Count ? "Next" : "Finish")</button>
                             <button class="btn" @onclick="OpenGame">See it in the game</button>

@@ -1604,3 +1604,6 @@ kbd { font: 11px var(--font); border: 1px solid var(--line); border-bottom-width
     .col-chart { height: 130px; }
     .leak-card p { margin: 4px 0; }
 }
+.step-type { font-size: 13px; background: var(--panel-2); border-left: 3px solid var(--accent); border-radius: 0 4px 4px 0; padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; }
+.step-type b { color: var(--text-strong); }
+.step-type span { color: var(--text); }
