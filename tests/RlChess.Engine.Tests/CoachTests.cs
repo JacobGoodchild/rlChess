@@ -216,3 +216,14 @@ public class CoachTests
         Assert.Equal(TimeSpan.FromSeconds(5), CoachThresholds.LowTime(TimeSpan.FromSeconds(30)));
     }
 }
+
+public class CoachPgnOwnerTests
+{
+    [Fact]
+    public void MostCommonPlayer_IsTheOneInEveryGame()
+    {
+        const string pgn = "[White \"alice\"]\n[Black \"Bob\"]\n\n1. e4 e5 1-0\n\n[White \"carol\"]\n[Black \"bob\"]\n\n1. d4 d5 0-1\n";
+        Assert.Equal("Bob", RlChess.Engine.Coach.ChessCom.MostCommonPlayer(pgn), StringComparer.OrdinalIgnoreCase);
+        Assert.Null(RlChess.Engine.Coach.ChessCom.MostCommonPlayer("no games here"));
+    }
+}

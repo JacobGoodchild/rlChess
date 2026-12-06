@@ -1,6 +1,7 @@
 // The Coach's storage: IndexedDB (localStorage is too small for hundreds of games and their analysis).
 // Every value is a string; the C# side decides what's in it. Stores: games, analysis, meta, cards.
-const NAME = "rlchess-coach";
+// One database per profile (chess.com username); "rlchess-coach" is the first one (and older visits' data).
+let NAME = "rlchess-coach";
 const STORES = ["games", "analysis", "meta", "cards"];
 let dbPromise = null;
 
@@ -72,3 +73,24 @@ export function readFile(input) {
   if (!file) return Promise.resolve(null);
   return file.text();
 }
+
+// Switches to another profile's database.
+export function use(name) {
+  if (name === NAME) return;
+  if (dbPromise) dbPromise.then(db => db.close(), () => {});
+  dbPromise = null;
+  NAME = name;
+}
+
+// Deletes a profile's whole database.
+export function drop(name) {
+  if (name === NAME) { if (dbPromise) dbPromise.then(db => db.close(), () => {}); dbPromise = null; }
+  return new Promise(resolve => {
+    const req = indexedDB.deleteDatabase(name);
+    req.onsuccess = req.onerror = req.onblocked = () => resolve();
+  });
+}
+
+// The profile list (small, so localStorage).
+export function loadProfiles() { return localStorage.getItem("rlchess-coach-profiles"); }
+export function saveProfiles(json) { localStorage.setItem("rlchess-coach-profiles", json); }

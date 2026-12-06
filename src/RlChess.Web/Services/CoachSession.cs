@@ -21,6 +21,12 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     public int Workers { get; private set; } = 2;
 
     private IJSObjectReference? _db;
+    /// <summary>Profiles: each chess.com username with its own database. Goes up on every switch, so late results from the old one are dropped.</summary>
+    private List<Profile> _profiles = new();
+    private int _generation;
+    public sealed record Profile(string User, string Db);
+    public IReadOnlyList<string> Profiles => _profiles.Select(p => p.User).ToList();
+    public const string FirstDb = "rlchess-coach";
     private Task? _loading;
     private readonly Dictionary<string, CoachGameInfo> _games = new();
     private readonly Dictionary<string, GameAnalysis> _analysis = new();
@@ -78,6 +84,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     private async Task Load()
     {
         var db = await Db();
+        if (_profiles.Count == 0) await LoadProfiles(db);
         var format = await db.InvokeAsync<string?>("get", "meta", "format");
         if (format is not null && format != FormatVersion.ToString())
         {
@@ -116,6 +123,100 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         }
         Changed();
     }
+
+    private async Task LoadProfiles(IJSObjectReference db)
+    {
+        string? json = await db.InvokeAsync<string?>("loadProfiles");
+        string active = "";
+        if (json is not null)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                active = doc.RootElement.GetProperty("active").GetString() ?? "";
+                foreach (var p in doc.RootElement.GetProperty("list").EnumerateArray())
+                    _profiles.Add(new Profile(p.GetProperty("user").GetString()!, p.GetProperty("db").GetString()!));
+            }
+            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException) { _profiles.Clear(); }
+        }
+        else
+        {
+            // Before profiles: the one database holds one username's games.
+            await db.InvokeVoidAsync("use", FirstDb);
+            var user = await db.InvokeAsync<string?>("get", "meta", "username");
+            if (!string.IsNullOrWhiteSpace(user)) { _profiles.Add(new Profile(user, FirstDb)); active = user; }
+        }
+        var current = _profiles.FirstOrDefault(p => p.User.Equals(active, StringComparison.OrdinalIgnoreCase)) ?? _profiles.FirstOrDefault();
+        await db.InvokeVoidAsync("use", current?.Db ?? FirstDb);
+        await SaveProfiles(current?.User ?? "");
+    }
+
+    private async Task SaveProfiles(string active)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteString("active", active);
+            w.WriteStartArray("list");
+            foreach (var p in _profiles) { w.WriteStartObject(); w.WriteString("user", p.User); w.WriteString("db", p.Db); w.WriteEndObject(); }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        await (await Db()).InvokeVoidAsync("saveProfiles", System.Text.Encoding.UTF8.GetString(ms.ToArray()));
+    }
+
+    /// <summary>Opens a username's profile, making it if it's new. Other profiles' data is kept.</summary>
+    public async Task SwitchTo(string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0) return;
+        await LoadAsync();
+        var p = _profiles.FirstOrDefault(x => x.User.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (p is null)
+        {
+            // The first database is used by the first profile; later ones get their own.
+            string dbName = _profiles.Count == 0 && !_profiles.Any(x => x.Db == FirstDb) ? FirstDb : $"{FirstDb}-{SafeName(name)}";
+            while (_profiles.Any(x => x.Db == dbName)) dbName += "-x";
+            p = new Profile(name, dbName);
+            _profiles.Add(p);
+        }
+        Pause();
+        _generation++;
+        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _inProgress.Clear();
+        LastSync = null; SyncMessage = SyncError = null; NewGames = 0; MaxGames = DefaultMaxGames;
+        var db = await Db();
+        await db.InvokeVoidAsync("use", p.Db);
+        await SaveProfiles(p.User);
+        _loading = Load();
+        await _loading;
+        if (Username.Length == 0)
+        {
+            Username = p.User;
+            await db.InvokeVoidAsync("put", "meta", "username", p.User);
+        }
+        Changed();
+    }
+
+    /// <summary>Deletes a profile and everything kept for it; opens another one (or none).</summary>
+    public async Task RemoveProfile(string name)
+    {
+        var p = _profiles.FirstOrDefault(x => x.User.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (p is null) return;
+        bool wasActive = p.User.Equals(Username, StringComparison.OrdinalIgnoreCase);
+        if (wasActive) { Pause(); _generation++; }
+        _profiles.Remove(p);
+        await (await Db()).InvokeVoidAsync("drop", p.Db);
+        if (!wasActive) { await SaveProfiles(Username); Changed(); return; }
+        if (_profiles.Count > 0) { await SwitchTo(_profiles[0].User); return; }
+        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear();
+        Username = ""; LastSync = null; SyncMessage = SyncError = null;
+        await (await Db()).InvokeVoidAsync("use", FirstDb);
+        await SaveProfiles("");
+        Changed();
+    }
+
+    private static string SafeName(string s) => new(s.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' ? c : '_').ToArray());
 
     /// <summary>A store's keys and values (the JS side sends them as one flat array).</summary>
     private sealed record KeysValues(string[] Keys, string[] Values);
@@ -158,16 +259,8 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
 
     // ================================================================== settings
 
-    public async Task SetUsername(string name)
-    {
-        name = name.Trim();
-        if (string.Equals(name, Username, StringComparison.OrdinalIgnoreCase) && name.Length > 0) return;
-        if (Username.Length > 0 && !string.Equals(name, Username, StringComparison.OrdinalIgnoreCase))
-            await ClearData(keepUsername: false); // another player's games don't mix with these
-        Username = name;
-        await (await Db()).InvokeVoidAsync("put", "meta", "username", name);
-        Changed();
-    }
+    /// <summary>Opens (or makes) this username's profile.</summary>
+    public Task SetUsername(string name) => SwitchTo(name);
 
     public async Task SetMaxGames(int max)
     {
@@ -227,7 +320,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         catch (Exception e)
         {
             Console.WriteLine($"[rlChess] Sync failed: {e}");
-            SyncError = "Couldn't reach chess.com (you may be offline). You can still upload a PGN file of your games.";
+            SyncError = "Something went wrong while fetching your games. Try again, or upload a PGN file of your games.";
             SyncMessage = null;
         }
         finally
@@ -239,16 +332,36 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
 
     private sealed class SyncException(string message) : Exception(message);
 
+    /// <summary>Waits between retries when chess.com is busy or the connection fails: growing gaps, then give up.</summary>
+    public static readonly TimeSpan[] RetryGaps = [TimeSpan.FromSeconds(3), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(30)];
+
     private async Task<string> Fetch(string url)
     {
-        using var response = await http.GetAsync(url);
-        if (response.StatusCode == HttpStatusCode.NotFound)
-            throw new SyncException($"chess.com doesn't know the username \"{Username}\". Check the spelling.");
-        if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden)
-            throw new SyncException("chess.com asked us to slow down. Try again in a few minutes, or upload a PGN file of your games instead.");
-        if (!response.IsSuccessStatusCode)
-            throw new SyncException($"chess.com answered with an error ({(int)response.StatusCode}). Try again later, or upload a PGN file.");
-        return await response.Content.ReadAsStringAsync();
+        for (int attempt = 0; ; attempt++)
+        {
+            string? problem;
+            try
+            {
+                using var response = await http.GetAsync(url);
+                if (response.StatusCode == HttpStatusCode.NotFound)
+                    throw new SyncException($"chess.com doesn't know the username \"{Username}\". Check the spelling.");
+                if (response.IsSuccessStatusCode) return await response.Content.ReadAsStringAsync();
+                problem = response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.Forbidden
+                    ? "chess.com asked us to slow down"
+                    : $"chess.com answered with an error ({(int)response.StatusCode})";
+            }
+            catch (HttpRequestException e)
+            {
+                Console.WriteLine($"[rlChess] chess.com request failed: {e.Message}");
+                problem = "Couldn't reach chess.com";
+            }
+            if (attempt >= RetryGaps.Length)
+                throw new SyncException($"{problem}, even after waiting. Try again in a few minutes, or upload a PGN file of your games instead.");
+            var gap = RetryGaps[attempt];
+            SyncMessage = $"{problem}. Trying again in {gap.TotalSeconds:0} s…";
+            Version++;
+            await Task.Delay(gap);
+        }
     }
 
     private static string MonthName(string archiveUrl)
@@ -314,9 +427,10 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         while (_engines.Count <= index) _engines.Add(new StockfishEngine(js));
         var engine = new TimedEngine(_engines[index], this);
         var book = await openings.LoadAsync();
+        int gen = _generation;
         try
         {
-            while (!ct.IsCancellationRequested)
+            while (!ct.IsCancellationRequested && gen == _generation)
             {
                 var next = Games.FirstOrDefault(g => !_built.ContainsKey(g.Id) && !_inProgress.Contains(g.Id));
                 if (next is null) break;
@@ -333,14 +447,15 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
                     }
                     var sw = Stopwatch.StartNew();
                     var a = await CoachAnalyser.Run(pgn.Game, next.Me, _analysis.GetValueOrDefault(next.Id), engine, CoachBudget.Default,
-                        async partial => { _analysis[next.Id] = partial; await SaveAnalysis(next.Id, partial); }, ct, book.BookPlies(pgn.Game));
+                        async partial => { if (gen != _generation) return; _analysis[next.Id] = partial; await SaveAnalysis(next.Id, partial); }, ct, book.BookPlies(pgn.Game));
+                    if (gen != _generation) break; // switched to another profile meanwhile
                     Console.WriteLine($"[rlChess] Coach: game {next.Id} ({pgn.Game.Moves.Count} plies) in {sw.ElapsedMilliseconds} ms (worker {index}).");
                     _analysis[next.Id] = a;
                     Add(next, pgn, a, book);
                     GamesDoneThisVisit++;
                     Changed();
                 }
-                finally { _inProgress.Remove(next.Id); }
+                finally { if (gen == _generation) _inProgress.Remove(next.Id); }
             }
         }
         catch (OperationCanceledException) { }
@@ -352,7 +467,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         }
         finally
         {
-            if (_inProgress.Count == 0 && _runCts is { } c && (Pending == 0 || c.IsCancellationRequested)) _runCts = null;
+            if (gen == _generation && _inProgress.Count == 0 && _runCts is { } c && (Pending == 0 || c.IsCancellationRequested)) _runCts = null;
             Changed();
         }
     }
@@ -402,6 +517,29 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     // ================================================================== daily task and puzzles
 
     public bool Seen(Finding f) => _seen.Contains(f.Id);
+
+    /// <summary>Today's practice: mistakes from his latest day of games he hasn't looked at, then due mistake puzzles.</summary>
+    public sealed record TodayPlan(DateOnly? Day, List<Finding> Mistakes, List<(Puzzle Puzzle, ReviewCard Card, Finding Finding, AnalysedGame Game)> Puzzles)
+    {
+        public int Steps => Mistakes.Count + Puzzles.Count;
+        /// <summary>About 45 s a mistake and 25 s a puzzle.</summary>
+        public int Minutes => Steps == 0 ? 0 : Math.Max(1, (int)Math.Round(Mistakes.Count * 0.75 + Puzzles.Count * 0.4));
+    }
+
+    public const int TodayMistakes = 5, TodayPuzzles = 12;
+
+    public TodayPlan Today(TimeClass? only = null)
+    {
+        var games = Analysed.Where(g => only is null || g.Info.TimeClass == only).ToList();
+        if (games.Count == 0) return new TodayPlan(null, [], []);
+        var day = games.Max(g => DateOnly.FromDateTime(g.When.ToLocalTime()));
+        var mistakes = games.Where(g => DateOnly.FromDateTime(g.When.ToLocalTime()) == day)
+            .SelectMany(g => g.Findings).Where(f => f.Loss >= CoachThresholds.MistakeLoss && !Seen(f) && f.Best is not null)
+            .OrderByDescending(f => f.Loss).Take(TodayMistakes).ToList();
+        var ids = mistakes.Select(f => f.Id).ToHashSet();
+        var puzzles = DuePuzzles().Where(x => !ids.Contains(x.Finding.Id) && (only is null || x.Game.Info.TimeClass == only)).Take(TodayPuzzles).ToList();
+        return new TodayPlan(day, mistakes, puzzles);
+    }
 
     public async Task MarkSeen(Finding f)
     {
@@ -484,7 +622,11 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
             var root = doc.RootElement;
             if (!root.TryGetProperty("app", out var app) || app.GetString() != "rlChess coach") return "That file isn't a Coach backup.";
             if (root.GetProperty("format").GetInt32() != FormatVersion) return "That backup is from a different version of the Coach.";
+            // The backup's username gets (or replaces) its own profile.
+            string? user = root.TryGetProperty("meta", out var meta) && meta.TryGetProperty("username", out var u) ? u.GetString() : null;
+            if (!string.IsNullOrWhiteSpace(user) && !user.Equals(Username, StringComparison.OrdinalIgnoreCase)) await SwitchTo(user);
             Pause();
+            _generation++;
             var db = await Db();
             await db.InvokeVoidAsync("clearAll");
             foreach (var store in new[] { "games", "analysis", "meta", "cards" })

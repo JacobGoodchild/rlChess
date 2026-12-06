@@ -205,6 +205,14 @@ public static class ChessCom
     }
 
     /// <summary>Splits a multi-game PGN file into one text per game (a tag line after move text starts a new game).</summary>
+    /// <summary>The player who appears in most games of a PGN file (whose games it presumably is), or null if none.</summary>
+    public static string? MostCommonPlayer(string text)
+    {
+        var tag = new System.Text.RegularExpressions.Regex(@"^\[(White|Black) ""([^""]+)""\]", System.Text.RegularExpressions.RegexOptions.Multiline);
+        return tag.Matches(text).Select(m => m.Groups[2].Value.Trim()).Where(n => n.Length > 0 && n != "?")
+            .GroupBy(n => n, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key;
+    }
+
     public static IEnumerable<string> SplitGames(string text)
     {
         var sb = new System.Text.StringBuilder();

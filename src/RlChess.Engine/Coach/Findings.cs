@@ -24,6 +24,8 @@ public sealed record Finding
     public TimeSpan? Spent { get; init; }
     public bool LowTime { get; init; }
     public bool Instant { get; init; }
+    /// <summary>How much of his starting time was left before the move: see <see cref="ClockBuckets"/> (-1 = no clock).</summary>
+    public int ClockBucket { get; init; } = -1;
     public bool ThrewWin { get; init; }
     public string Sentence { get; init; } = "";
     public string FenBefore { get; init; } = "";
@@ -52,6 +54,8 @@ public sealed class AnalysedGame
     public int LowTimeMoves { get; init; }
     public int InstantMoves { get; init; }
     public int TimedMoves { get; init; }
+    /// <summary>His timed moves per clock bucket (see <see cref="ClockBuckets"/>).</summary>
+    public int[] BucketMoves { get; init; } = new int[ClockBuckets.Names.Length];
     public OpeningBook.Opening? Opening { get; init; }
     /// <summary>His win% after move 10 (null if the game was shorter).</summary>
     public double? OpeningWin { get; init; }
@@ -85,6 +89,7 @@ public sealed class AnalysedGame
         var clock = info.Clock;
         double maxWin = 50, minWin = 50;
         int myMoves = 0, low = 0, instant = 0, timed = 0;
+        var buckets = new int[ClockBuckets.Names.Length];
         for (int ply = 0; ply < n; ply++)
         {
             var before = positions[ply];
@@ -107,6 +112,8 @@ public sealed class AnalysedGame
             }
             bool isLow = clock is { } cc && clockBefore is { } b2 && b2 < CoachThresholds.LowTime(cc.Start);
             bool isInstant = spent is { } s && s < CoachThresholds.Instant;
+            int bucket = clock is { } c3 && clockBefore is { } b3 ? ClockBuckets.Of(b3, c3.Start, isLow) : -1;
+            if (bucket >= 0) buckets[bucket]++;
             if (clockBefore is not null) timed++;
             if (isLow) low++;
             if (isInstant) instant++;
@@ -121,7 +128,7 @@ public sealed class AnalysedGame
                 Best = eb.BestMove is Move bm && bm != game.Moves[ply] && before.IsLegal(bm) ? Notation.ToSan(before, bm) : null,
                 Label = r.Label, WinBefore = r.WinBefore, WinAfter = r.WinAfter,
                 Detection = detection, Phase = Phases.Of(before),
-                ClockBefore = clockBefore, Spent = spent, LowTime = isLow, Instant = isInstant,
+                ClockBefore = clockBefore, Spent = spent, LowTime = isLow, Instant = isInstant, ClockBucket = bucket,
                 ThrewWin = r.WinBefore >= CoachThresholds.Winning && r.WinAfter <= CoachThresholds.ThrownTo,
                 FenBefore = before.ToFen(),
             };
@@ -142,7 +149,7 @@ public sealed class AnalysedGame
         {
             Info = info, Game = game, Analysis = analysis, Moves = moves, Findings = findings,
             Accuracy = MoveReview.GameAccuracy(whiteWin, moves, me),
-            MaxWin = maxWin, MinWin = minWin, MyMoves = myMoves, LowTimeMoves = low, InstantMoves = instant, TimedMoves = timed,
+            MaxWin = maxWin, MinWin = minWin, MyMoves = myMoves, LowTimeMoves = low, InstantMoves = instant, TimedMoves = timed, BucketMoves = buckets,
             Opening = book?.NameAt(game, Math.Min(n, 24)), OpeningWin = openingWin,
         };
     }
@@ -167,5 +174,18 @@ public sealed class AnalysedGame
         uint h = 2166136261;
         foreach (char c in s) { h ^= c; h *= 16777619; }
         return h.ToString("x8");
+    }
+}
+
+/// <summary>Clock situations for the Time chart: how much of the starting time was left before a move.</summary>
+public static class ClockBuckets
+{
+    public static readonly string[] Names = ["Over half left", "A quarter to half", "Under a quarter", "Low on time"];
+
+    public static int Of(TimeSpan left, TimeSpan start, bool low)
+    {
+        if (low) return 3;
+        double share = start.TotalSeconds <= 0 ? 1 : left.TotalSeconds / start.TotalSeconds;
+        return share >= 0.5 ? 0 : share >= 0.25 ? 1 : 2;
     }
 }

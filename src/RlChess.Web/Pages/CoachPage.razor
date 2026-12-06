@@ -10,316 +10,369 @@
 
 <TopBar />
 
-<main class="coach-page">
-    <div class="page-head">
-        <div>
-            <h1>Coach</h1>
-            <p class="intro">Why you lose, from your own chess.com games, and something to fix every day. Analysed by Stockfish in your browser; nothing leaves this computer.</p>
-        </div>
-    </div>
-
+<main class="coach-dash" @onkeydown="OnKey" tabindex="-1">
     @if (!_loaded)
     {
-        <p class="note">Loading…</p>
+        <div class="dash-grid skeleton">
+            @for (int i = 0; i < 8; i++) { <div class="card @(i < 4 ? "gauge-card" : "wide")"><div class="shimmer"></div></div> }
+        </div>
     }
-    else if (Coach.Username.Length == 0 || _editingName)
+    else if (Coach.Username.Length == 0 || _adding)
     {
-        <section class="panel coach-setup">
-            <label class="field-label" for="coach-user">Your chess.com username</label>
-            <form class="setup-row" @onsubmit="SaveName">
-                <input id="coach-user" class="text-input" @bind="_nameInput" @bind:event="oninput" placeholder="e.g. magnuscarlsen" autocomplete="off" spellcheck="false" />
-                <button class="btn primary" type="submit" disabled="@string.IsNullOrWhiteSpace(_nameInput)">Get my games</button>
-                @if (_editingName) { <button class="btn" type="button" @onclick="() => _editingName = false">Cancel</button> }
-            </form>
-            <p class="note">Your newest @Coach.MaxGames games (bullet, blitz and rapid) are fetched from chess.com's public API: no password, no account here. The first results show up within a minute; the rest fill in while this page is open.</p>
-            @if (_editingName && Coach.Username.Length > 0) { <p class="note">Changing the username clears the games and analysis kept for <b>@Coach.Username</b>.</p> }
+        <section class="welcome">
+            <div class="welcome-text">
+                <h1>@(_adding ? "Add another player" : "Find out why you lose")</h1>
+                <p class="lead">@(_adding
+                    ? "Type a friend's chess.com username to see their games the same way. Each player keeps their own analysis; switch between them at the top."
+                    : "Type your chess.com username. Stockfish checks your recent games right here in your browser and shows the few habits that cost you the most, then gives you a few minutes of practice a day to fix them.")</p>
+                <form class="welcome-form" @onsubmit="SaveName">
+                    <input id="coach-user" class="text-input big" @bind="_nameInput" @bind:event="oninput" placeholder="chess.com username" autocomplete="off" spellcheck="false" />
+                    <button class="btn primary big" type="submit" disabled="@string.IsNullOrWhiteSpace(_nameInput)">@(_adding ? "Add" : "Get my games")</button>
+                    @if (_adding) { <button class="btn big" type="button" @onclick="() => _adding = false">Cancel</button> }
+                </form>
+                <p class="note">No password and no account: only chess.com's public game list is used, and nothing you see here leaves this computer.</p>
+                @if (!_adding)
+                {
+                    <div class="upload-row">
+                        <span class="note inline">Prefer a file?</span>
+                        <label class="btn small">Upload a PGN file
+                            <input type="file" accept=".pgn,text/plain" @ref="_pgnInput" @onchange="UploadPgn" hidden />
+                        </label>
+                    </div>
+                }
+            </div>
+            <ol class="welcome-steps">
+                <li><span class="step-num">1</span><b>Your games</b><span>The newest @Coach.MaxGames bullet, blitz and rapid games.</span></li>
+                <li><span class="step-num">2</span><b>Checked by Stockfish</b><span>First results in about half a minute; the rest fill in while you look.</span></li>
+                <li><span class="step-num">3</span><b>A few minutes a day</b><span>Replay your own mistakes and solve puzzles made from them.</span></li>
+            </ol>
         </section>
     }
     else
     {
-        <section class="panel coach-status">
-            <div class="status-line">
-                <span>Games of <b>@Coach.Username</b> <button class="linkish" @onclick="() => { _editingName = true; _nameInput = Coach.Username; }">change</button></span>
-                <span class="status-sync">
-                    @if (Coach.Syncing) { <span>@Coach.SyncMessage</span> }
+        var report = Coach.Report(_class);
+        int total = Coach.Games.Count, done = Coach.AnalysedCount;
+
+        <header class="dash-head">
+            <div class="who">
+                <h1>Coach</h1>
+                <div class="profile-picker">
+                    <button class="profile-btn" @onclick="() => _profilesOpen = !_profilesOpen" aria-expanded="@_profilesOpen">
+                        <span class="avatar-dot">@Coach.Username[..1].ToUpperInvariant()</span>@Coach.Username <span class="caret">▾</span>
+                    </button>
+                    @if (_profilesOpen)
+                    {
+                        <div class="profile-menu" @onclick:stopPropagation>
+                            @foreach (var p in Coach.Profiles)
+                            {
+                                bool current = p.Equals(Coach.Username, StringComparison.OrdinalIgnoreCase);
+                                <div class="profile-row @(current ? "current" : "")">
+                                    <button class="profile-pick" @onclick="() => Switch(p)"><span class="avatar-dot">@p[..1].ToUpperInvariant()</span>@p</button>
+                                    @if (_confirmRemove == p)
+                                    {
+                                        <button class="text-btn bad-text" @onclick="() => Remove(p)">Delete</button>
+                                        <button class="text-btn" @onclick="() => _confirmRemove = null">Keep</button>
+                                    }
+                                    else { <button class="text-btn dim" title="Remove this player and their saved analysis" @onclick="() => _confirmRemove = p">✕</button> }
+                                </div>
+                            }
+                            <button class="profile-add" @onclick="StartAdding">+ Add a player</button>
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="sync">
+                <div class="sync-line">
+                    @if (Coach.Syncing) { <span class="spinner"></span><span>@Coach.SyncMessage</span> }
                     else if (Coach.SyncError is { } err) { <span class="bad-text">@err</span> }
                     else if (Coach.SyncMessage is { } msg) { <span>@msg</span> }
                     else if (Coach.LastSync is { } ls) { <span>Synced @Ago(ls)</span> }
-                    <button class="btn small" disabled="@Coach.Syncing" @onclick="Sync">Sync now</button>
-                </span>
+                    <button class="btn small" disabled="@Coach.Syncing" @onclick="Sync">Sync</button>
+                </div>
+                @if (total > 0)
+                {
+                    <div class="progress-row">
+                        <div class="progress"><i style="width:@(100.0 * done / total)%"></i></div>
+                        <span class="progress-text">Analysed @done / @total@(Coach.Running && done < total && EstimateLeft() is { } left ? $" · about {left} left" : "")</span>
+                        @if (done < total)
+                        {
+                            @if (Coach.Running) { <button class="text-btn" @onclick="Pause">Pause</button> }
+                            else { <button class="text-btn" @onclick="Resume">Resume</button> }
+                        }
+                    </div>
+                }
+                @if (Coach.EngineError is { } ee) { <div class="note bad-text">Stockfish stopped: @ee</div> }
             </div>
-            @{ int total = Coach.Games.Count, done = Coach.AnalysedCount; }
-            @if (total > 0)
-            {
-                <div class="progress-row">
-                    <div class="progress"><i style="width:@(total == 0 ? 0 : 100.0 * done / total)%"></i></div>
-                    <span class="progress-text">Analysed @done / @total games@(Coach.Running && done < total && EstimateLeft() is { } left ? $" · about {left} left" : "")</span>
-                    @if (done < total)
-                    {
-                        @if (Coach.Running) { <button class="btn small" @onclick="Pause">Pause</button> }
-                        else { <button class="btn small" @onclick="Resume">Resume</button> }
-                    }
-                </div>
-            }
-            @if (Coach.EngineError is { } ee) { <p class="note bad-text">Stockfish stopped: @ee</p> }
-            @if (Coach.SyncError is not null || total == 0)
-            {
-                <div class="upload-row">
-                    <label class="btn small">Upload a PGN file instead
-                        <input type="file" accept=".pgn,text/plain" @ref="_pgnInput" @onchange="UploadPgn" hidden />
-                    </label>
-                    <span class="note inline">On chess.com: Archive → select games → Download.</span>
-                </div>
-            }
-        </section>
+            <div class="segmented class-filter">
+                <button class="seg @(_class is null ? "chosen" : "")" @onclick="() => SetClass(null)">All</button>
+                @foreach (var tc in new[] { TimeClass.Bullet, TimeClass.Blitz, TimeClass.Rapid })
+                {
+                    bool has = Coach.Analysed.Any(g => g.Info.TimeClass == tc);
+                    <button class="seg @(_class == tc ? "chosen" : "")" disabled="@(!has)" @onclick="() => SetClass(tc)">@tc</button>
+                }
+            </div>
+        </header>
 
-        @if (Coach.AnalysedCount == 0)
+        @if (done == 0)
         {
-            <section class="panel"><p class="note">@(Coach.Games.Count == 0 ? (Coach.Syncing ? "Fetching your games…" : "No games yet.") : "Analysing your newest games: the first results appear here in a minute or so.")</p></section>
+            <section class="dash-wait">
+                @if (Coach.SyncError is not null && total == 0)
+                {
+                    <h2>Couldn't get the games</h2>
+                    <p>@Coach.SyncError</p>
+                    <div class="upload-row">
+                        <button class="btn primary" @onclick="Sync">Try again</button>
+                        <label class="btn">Upload a PGN file<input type="file" accept=".pgn,text/plain" @ref="_pgnInput" @onchange="UploadPgn" hidden /></label>
+                        <span class="note inline">On chess.com: Archive → select games → Download.</span>
+                    </div>
+                }
+                else if (total == 0 && !Coach.Syncing)
+                {
+                    <h2>No games yet</h2>
+                    <p>chess.com has no bullet, blitz or rapid games for <b>@Coach.Username</b>. Play a few and press Sync.</p>
+                }
+                else
+                {
+                    <h2>@(total == 0 ? "Fetching your games…" : "Stockfish is looking at your newest games…")</h2>
+                    <p>The dashboard fills in as soon as the first ones are done. It keeps going while this page is open.</p>
+                    <div class="dash-grid skeleton">
+                        @for (int i = 0; i < 4; i++) { <div class="card gauge-card"><div class="shimmer"></div></div> }
+                    </div>
+                }
+            </section>
+        }
+        else if (report.Games.Count == 0)
+        {
+            <section class="dash-wait"><p>No analysed @(_class?.ToString().ToLowerInvariant()) games yet. <button class="text-btn" @onclick="() => SetClass(null)">Show all</button></p></section>
         }
         else
         {
-            var report = Coach.Report(_class);
-            <div class="coach-tabs">
-                <div class="segmented">
-                    <button class="seg chosen">Your games</button>
-                    <button class="seg" disabled title="Lessons for your rating, linked to your leaks: coming in a later update">Lessons (soon)</button>
-                </div>
-                <div class="chips-row class-chips">
-                    <button class="chip small @(_class is null ? "chosen" : "")" @onclick="() => SetClass(null)">All</button>
-                    @foreach (var tc in Classes)
-                    {
-                        <button class="chip small @(_class == tc ? "chosen" : "")" @onclick="() => SetClass(tc)">@tc</button>
-                    }
-                </div>
-            </div>
-
-            @* 1. Today *@
-            <section class="panel coach-section">
-                <div class="panel-title">Today</div>
-                @{ var latest = LatestSession(report); }
-                @if (latest.Games.Count == 0)
+            var plan = Coach.Today(_class);
+            <div class="dash-grid">
+                @* ---------- Gauges ---------- *@
+                @Gauge("Accuracy", report.Accuracy, 100, $"{report.Accuracy:0}%", $"over {report.Games.Count} games",
+                    report.Accuracy >= 80 ? 2 : report.Accuracy >= 70 ? 1 : 0,
+                    () => OpenGames("Your games by accuracy", "Lowest first: the games most worth a look.", report.Games.OrderBy(g => g.Accuracy).ToList()))
+                @if (report.HadWinning.Count > 0)
                 {
-                    <p class="note">No analysed games in this time control yet.</p>
+                    double conv = 100.0 * report.Converted / report.HadWinning.Count;
+                    @Gauge("Converting", conv, 100, $"{conv:0}%", $"won {report.Converted} of {report.HadWinning.Count} winning games", conv >= 80 ? 2 : conv >= 65 ? 1 : 0,
+                        () => OpenGames("Games where you were winning", "You had 80%+ winning chances at some point. Wins first, then the ones that got away.",
+                            report.HadWinning.OrderBy(g => g.Info.Score).ToList(), thrown: true))
                 }
-                else
+                else { @EmptyGauge("Converting", "No winning positions yet") }
+                @if (report.HadLosing.Count > 0)
                 {
-                    var todo = latest.Mistakes;
-                    int left = todo.Count(f => !Coach.Seen(f));
-                    <p class="lead">
-                        Your last session (@latest.Day.ToString("ddd d MMM")): @latest.Games.Count game@(latest.Games.Count == 1 ? "" : "s"),
-                        @latest.Games.Count(g => g.Info.Score == 1) won, @latest.Games.Count(g => g.Info.Score == 0.5) drawn, @latest.Games.Count(g => g.Info.Score == 0) lost.
-                        @if (todo.Count == 0) { <span>No mistakes worth a look. Clean games.</span> }
-                        else if (left == 0) { <span>All @todo.Count mistakes looked at. Done for today.</span> }
-                        else { <span><b>@left mistake@(left == 1 ? "" : "s") to look at</b> (about @Math.Max(1, (int)Math.Ceiling(left * 0.6)) min).</span> }
-                    </p>
-                    @RenderFindings(todo, "today", 8)
+                    double save = 100.0 * report.Saved / report.HadLosing.Count;
+                    @Gauge("Saving", save, 100, $"{save:0}%", $"saved {report.Saved} of {report.HadLosing.Count} lost positions", save >= 30 ? 2 : save >= 15 ? 1 : 0,
+                        () => OpenGames("Games where you were losing", "Your chances dropped to 20% or less. Saved ones (won or drawn) first.",
+                            report.HadLosing.OrderByDescending(g => g.Info.Score).ToList()))
                 }
-                @{ var due = Coach.DuePuzzles().Count; var allCards = Coach.PuzzleCards().Count; }
-                <div class="puzzle-call">
-                    @if (due > 0)
-                    {
-                        <span><b>@due mistake puzzle@(due == 1 ? "" : "s") due.</b> Positions from your games where one move was clearly best.</span>
-                        <button class="btn primary" @onclick="OpenPuzzles">Solve them</button>
-                    }
-                    else if (allCards > 0)
-                    {
-                        <span>No mistake puzzles due today (@allCards in your set; they come back after 1, 3, 7, 21 days).</span>
-                        <button class="btn" @onclick="OpenPuzzles">Practise anyway</button>
-                    }
-                    else { <span class="note inline">Mistake puzzles appear as games are analysed.</span> }
-                </div>
-            </section>
+                else { @EmptyGauge("Saving", "Never lost a position yet") }
+                @{
+                    var blunders = report.Findings.Where(f => f.IsBlunder).ToList();
+                    double bpg = (double)blunders.Count / report.Games.Count;
+                }
+                @Gauge("Blunders per game", Math.Min(bpg, 3), 3, bpg.ToString("0.0"), "lower is better", bpg <= 0.6 ? 2 : bpg <= 1.2 ? 1 : 0,
+                    () => OpenFindings("Your blunders", "Biggest first. Click a board to see the moment in the game.", blunders.OrderByDescending(f => f.Loss).ToList()), lowerIsBetter: true)
 
-            @* 2. Focus *@
-            @if (report.Focus is { } focus)
-            {
-                <section class="panel coach-section focus">
-                    <div class="panel-title">Your #1 leak</div>
-                    <h2>@Leaks.Title(focus.Leak)</h2>
-                    <p class="lead">
-                        <button class="num-link" @onclick='() => Toggle("leak-" + focus.Id)'>@focus.Findings.Count mistakes</button> in @focus.Games of @report.Games.Count games,
-                        costing about <b>@focus.Cost.ToString("0.0")</b> games' worth of points (win chances given away, added up).
-                    </p>
-                    <p>@LeakAdvice.Explain(focus.Leak)</p>
-                    <p class="habit"><b>Habit:</b> @LeakAdvice.Habit(focus.Leak)</p>
-                    @if (_open == "leak-" + focus.Id) { @RenderFindings(focus.Findings, "leak-" + focus.Id, 12) }
-                    @if (report.Weeks.Count >= 2)
+                @* ---------- Today ---------- *@
+                <section class="card today-card">
+                    <div class="card-title">Today</div>
+                    @if (plan.Steps == 0)
                     {
-                        <div class="mini-chart">
-                            <div class="chart-label">@Leaks.Title(focus.Leak) per game, by week</div>
-                            @((MarkupString)WeekChart(report.Weeks, w => w.FocusPerGame, "0.0", "per game"))
+                        <div class="today-done">
+                            <span class="tick">✓</span>
+                            <div>
+                                <b>All done for today.</b>
+                                <p class="note">New mistakes appear after your next games. @(Coach.PuzzleCards().Count is int n && n > 0 ? $"{n} puzzles in your set come back on their own." : "")</p>
+                            </div>
+                        </div>
+                        @if (Coach.PuzzleCards().Count > 0) { <button class="btn" @onclick="OpenPuzzles">Practise extra puzzles</button> }
+                    }
+                    else
+                    {
+                        <div class="today-count">
+                            @if (plan.Mistakes.Count > 0) { <span><b>@plan.Mistakes.Count</b> mistake@(plan.Mistakes.Count == 1 ? "" : "s")</span> }
+                            @if (plan.Mistakes.Count > 0 && plan.Puzzles.Count > 0) { <span class="plus">+</span> }
+                            @if (plan.Puzzles.Count > 0) { <span><b>@plan.Puzzles.Count</b> puzzle@(plan.Puzzles.Count == 1 ? "" : "s")</span> }
+                        </div>
+                        <div class="today-time">about @plan.Minutes min</div>
+                        <p class="note">@(plan.Mistakes.Count > 0 ? $"From your games of {DayName(plan.Day)}. Find the better move, then see why." : "Positions from your games, coming back so they stick.")</p>
+                        <button class="btn primary start-btn" @onclick="StartToday">Start</button>
+                    }
+                </section>
+
+                @* ---------- Why you lose (donut) ---------- *@
+                <section class="card">
+                    @{
+                        bool byLosses = report.Losses >= 3;
+                        var slices = byLosses ? LossSlices(report) : MistakeSlices(report);
+                        int sliceTotal = slices.Sum(s => s.Count);
+                    }
+                    <div class="card-title">Why you lose</div>
+                    <div class="card-sub">@(byLosses ? $"What decided your {report.Losses} lost games" : "Your mistakes, by main cause")</div>
+                    @if (sliceTotal == 0) { <p class="note">Nothing to show yet.</p> }
+                    else
+                    {
+                        <div class="donut-wrap">
+                            @((MarkupString)Donut(slices, sliceTotal, byLosses ? "losses" : "mistakes"))
+                            <ul class="legend">
+                                @for (int i = 0; i < slices.Count; i++)
+                                {
+                                    var s = slices[i];
+                                    var color = Palette[i % Palette.Length];
+                                    <li>
+                                        <button class="legend-row" @onclick="() => OpenSlice(s)">
+                                            <i style="background:@color"></i>
+                                            <span class="legend-name">@s.Title</span>
+                                            <span class="legend-num">@s.Count</span>
+                                        </button>
+                                    </li>
+                                }
+                            </ul>
                         </div>
                     }
-                    <table class="leak-table">
-                        <thead><tr><th>All mistake types</th><th class="n">Mistakes</th><th class="n">Games</th><th class="n" title="Win chances given away, added up (100% = one game's worth)">Cost</th></tr></thead>
-                        <tbody>
-                            @foreach (var l in report.Leaks.Where(l => l.Findings.Count > 0))
+                </section>
+
+                @* ---------- #1 leak ---------- *@
+                <section class="card leak-card">
+                    <div class="card-title">Your #1 leak</div>
+                    @if (report.Focus is { } focus)
+                    {
+                        <h2>@Leaks.Title(focus.Leak)</h2>
+                        <p>@LeakAdvice.Explain(focus.Leak)</p>
+                        <p class="habit"><b>Habit:</b> @LeakAdvice.Habit(focus.Leak)</p>
+                        <div class="leak-foot">
+                            <button class="num-link" @onclick="() => OpenFindings(Leaks.Title(focus.Leak), LeakAdvice.Explain(focus.Leak), focus.Findings.OrderByDescending(f => f.Loss).ToList())">
+                                @focus.Findings.Count times in @focus.Games games
+                            </button>
+                            @if (report.Weeks.Count >= 2) { @((MarkupString)Spark(report.Weeks.Select(w => w.FocusPerGame).ToList(), "per game, by week")) }
+                        </div>
+                        <button class="text-btn" @onclick="() => OpenLeaks(report)">All mistake types →</button>
+                    }
+                    else { <p class="note">Not enough mistakes of one kind yet. Keep playing; this fills in.</p> }
+                </section>
+
+                @* ---------- Tactics ---------- *@
+                <section class="card">
+                    <div class="card-title">Tactics</div>
+                    @{
+                        var motifs = report.Motifs.Select(m => m.Motif).Distinct().ToList();
+                        int maxM = report.Motifs.Count == 0 ? 1 : report.Motifs.Max(m => m.Findings.Count);
+                    }
+                    @if (motifs.Count == 0) { <p class="note">No tactics named yet: they show once a pattern is plain on the board.</p> }
+                    else
+                    {
+                        <div class="pair-legend"><span><i class="sw against"></i>You fell for</span><span><i class="sw missed"></i>You missed</span></div>
+                        <div class="pair-bars">
+                            @foreach (var motif in motifs.Take(6))
                             {
-                                <tr class="@(l == focus ? "focus-row" : "")">
-                                    <td><button class="num-link" @onclick='() => Toggle("leak-" + l.Id)'>@Leaks.Title(l.Leak)</button></td>
-                                    <td class="n">@l.Findings.Count</td>
-                                    <td class="n">@l.Games</td>
-                                    <td class="n">@l.Cost.ToString("0.0")</td>
-                                </tr>
-                                @if (_open == "leak-" + l.Id && l != focus)
+                                var fell = report.Motifs.FirstOrDefault(m => m.Motif == motif && m.Against);
+                                var miss = report.Motifs.FirstOrDefault(m => m.Motif == motif && !m.Against);
+                                <div class="pair-row">
+                                    <span class="pair-name">@Capital(Tactics.Name(motif))</span>
+                                    <div class="pair">
+                                        <button class="hbar against @(fell is null ? "zero" : "")" style="width:@BarPct(fell?.Findings.Count ?? 0, maxM)%" disabled="@(fell is null)"
+                                                title="Fell for: @(fell?.Findings.Count ?? 0)" @onclick="() => OpenMotif(fell)"><span>@(fell?.Findings.Count ?? 0)</span></button>
+                                        <button class="hbar missed @(miss is null ? "zero" : "")" style="width:@BarPct(miss?.Findings.Count ?? 0, maxM)%" disabled="@(miss is null)"
+                                                title="Missed: @(miss?.Findings.Count ?? 0)" @onclick="() => OpenMotif(miss)"><span>@(miss?.Findings.Count ?? 0)</span></button>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </section>
+
+                @* ---------- Time ---------- *@
+                <section class="card">
+                    <div class="card-title">Time</div>
+                    <div class="card-sub">Mistakes per 100 moves, by time left on your clock</div>
+                    @if (report.Time.Timed == 0) { <p class="note">No clock data in these games.</p> }
+                    else
+                    {
+                        double maxRate = Math.Max(1, report.Clock.Max(c => c.Rate));
+                        <div class="col-chart">
+                            @foreach (var c in report.Clock)
+                            {
+                                <button class="col" disabled="@(c.Moves == 0)" @onclick="() => OpenFindings(c.Name, TimeSub(c), c.Mistakes.OrderByDescending(f => f.Loss).ToList())"
+                                        title="@c.Mistakes.Count mistakes in @c.Moves moves">
+                                    <span class="col-val">@(c.Moves == 0 ? "–" : c.Rate.ToString("0.0"))</span>
+                                    <span class="col-bar"><i style="height:@(c.Moves == 0 ? 0 : 100 * c.Rate / maxRate)%"></i></span>
+                                    <span class="col-name">@c.Name</span>
+                                </button>
+                            }
+                        </div>
+                        <p class="card-foot">
+                            @TimeVerdict(report)
+                            @if (report.Time.Timeouts.Count > 0)
+                            {
+                                <button class="num-link" @onclick='() => OpenGames("Lost on time", "Games where your clock ran out.", report.Time.Timeouts)'>@report.Time.Timeouts.Count lost on time.</button>
+                            }
+                        </p>
+                    }
+                </section>
+
+                @* ---------- Openings ---------- *@
+                <section class="card">
+                    <div class="card-title">Openings</div>
+                    <div class="card-sub">Openings you played @CoachReport.MinOpeningGames+ times; the rest are grouped</div>
+                    @if (report.Openings.Count == 0) { <p class="note">No games with a known opening yet.</p> }
+                    else
+                    {
+                        <div class="open-head"><span></span><span>Opening</span><span>Games</span><span>Score</span></div>
+                        <div class="open-list">
+                            @foreach (var color in new[] { Color.White, Color.Black })
+                            {
+                                var rows = report.Openings.Where(o => o.Color == color).ToList();
+                                var named = rows.Where(o => o.Name != "Other openings").Take(3).ToList();
+                                var other = rows.FirstOrDefault(o => o.Name == "Other openings");
+                                @foreach (var o in named.Append(other).OfType<OpeningRow>())
                                 {
-                                    <tr><td colspan="4">@RenderFindings(l.Findings, "leak-" + l.Id, 12)</td></tr>
+                                    double sc = 100 * o.Score;
+                                    <button class="open-row" title="@(color == Color.White ? "As White" : "As Black"): @o.Name" @onclick="() => OpenGames(o.Name, OpeningSub(o, color), o.Games, CoachThresholds.OpeningEvalPly)">
+                                        <span class="side-dot @(color == Color.White ? "white" : "black")"></span>
+                                        <span class="open-name">@o.Name</span>
+                                        <span class="open-n">@o.Games.Count</span>
+                                        <span class="score-pill" style="--s:@sc.ToString("0", System.Globalization.CultureInfo.InvariantCulture)%"><b>@sc.ToString("0")%</b></span>
+                                    </button>
                                 }
                             }
-                        </tbody>
-                    </table>
-                    <p class="note">"Hanging pieces", "missed threats", "walking into tactics" and "missed wins" are the main cause of each mistake; "throwing away winning positions" and "low on time" can overlap with them. Mistakes no rule could name confidently are "other".</p>
+                        </div>
+                    }
                 </section>
-            }
 
-            @* 3. Losses *@
-            <section class="panel coach-section">
-                <div class="panel-title">Where your games are lost</div>
-                @if (report.Losses == 0) { <p class="note">No losses here.</p> }
-                else
-                {
-                    <p class="lead">@report.Losses lost game@(report.Losses == 1 ? "" : "s"), by the mistake that decided each one (your biggest drop in the game):</p>
-                    <div class="bars">
-                        @foreach (var c in report.LossCauses)
-                        {
-                            <button class="bar-row" @onclick='() => Toggle("loss-" + c.Id)'>
-                                <span class="bar-label">@c.Title</span>
-                                <span class="bar"><i style="width:@(100.0 * c.Games.Count / report.Losses)%"></i></span>
-                                <span class="bar-num">@c.Games.Count</span>
-                            </button>
-                            @if (_open == "loss-" + c.Id)
-                            {
-                                @if (c.Moments.Count > 0) { @RenderFindings(c.Moments, "loss-" + c.Id, 12) }
-                                else { @RenderGames(c.Games, null) }
-                            }
-                        }
-                    </div>
-                }
-            </section>
-
-            @* 4. Tactics *@
-            <section class="panel coach-section">
-                <div class="panel-title">Tactics</div>
-                <div class="two-col">
-                    @foreach (var against in new[] { true, false })
+                @* ---------- Progress ---------- *@
+                <section class="card">
+                    <div class="card-title">Progress</div>
+                    @if (report.Weeks.Count < 2)
                     {
-                        var list = report.Motifs.Where(m => m.Against == against).ToList();
-                        <div>
-                            <h3>@(against ? "You fell for" : "You missed")</h3>
-                            @if (list.Count == 0) { <p class="note">None clearly named yet.</p> }
-                            @foreach (var m in list)
-                            {
-                                <button class="bar-row" @onclick='() => Toggle("motif-" + m.Id)'>
-                                    <span class="bar-label">@Capital(Tactics.Name(m.Motif))</span>
-                                    <span class="bar"><i class="@(against ? "against" : "missed")" style="width:@(100.0 * m.Findings.Count / Math.Max(1, report.Motifs.Max(x => x.Findings.Count)))%"></i></span>
-                                    <span class="bar-num">@m.Findings.Count</span>
-                                </button>
-                                @if (_open == "motif-" + m.Id) { @RenderFindings(m.Findings, "motif-" + m.Id, 10) }
-                            }
+                        <div class="placeholder-chart">
+                            <svg viewBox="0 0 300 90" aria-hidden="true"><polyline points="10,70 70,60 130,64 190,44 250,40 290,28" fill="none" stroke="var(--chart-grid-strong)" stroke-width="2" stroke-dasharray="5 5" /></svg>
+                            <p class="note">Your weekly line starts once you have games in two different weeks. Come back next week.</p>
                         </div>
                     }
-                </div>
-                <p class="note">A pattern is only named when the board shows it plainly and Stockfish's line cashes it in.</p>
-            </section>
-
-            @* 5. Time *@
-            <section class="panel coach-section">
-                <div class="panel-title">Time</div>
-                @{ var t = report.Time; }
-                @if (t.Timed == 0) { <p class="note">No clock data in these games.</p> }
-                else
-                {
-                    <table class="stat-table">
-                        <tr><th></th><th class="n">Moves</th><th class="n">Mistakes</th><th class="n">per 100 moves</th></tr>
-                        @StatRow("Low on time", t.Low, "time-low")
-                        @StatRow("Plenty of time", t.NotLow, "time-ok")
-                        @StatRow("Instant (under 2 s)", t.Instant, "time-instant")
-                        @StatRow("After thinking", t.Thought, "time-think")
-                    </table>
-                    <p class="lead">@TimeVerdict(t)</p>
-                    <p>
-                        <button class="num-link" @onclick='() => Toggle("timeouts")'>@t.Timeouts.Count game@(t.Timeouts.Count == 1 ? "" : "s") lost on time</button>
-                        @if (report.Losses > 0) { <span> (@Pct(t.Timeouts.Count, report.Losses) of your losses).</span> }
-                    </p>
-                    @if (_open == "timeouts") { @RenderGames(t.Timeouts, null) }
-                    @foreach (var key in new[] { "time-low", "time-ok", "time-instant", "time-think" })
+                    else
                     {
-                        if (_open == key)
-                        {
-                            var b = key switch { "time-low" => t.Low, "time-ok" => t.NotLow, "time-instant" => t.Instant, _ => t.Thought };
-                            @RenderFindings(b.Mistakes, key, 12)
-                        }
-                    }
-                    <p class="note">"Low on time" means under 10% of the starting time (at least 5 s, at most 30 s) before the move.</p>
-                }
-            </section>
-
-            @* 6. Openings *@
-            <section class="panel coach-section">
-                <div class="panel-title">Openings</div>
-                <div class="two-col">
-                    @foreach (var color in new[] { Color.White, Color.Black })
-                    {
-                        var rows = report.Openings.Where(o => o.Color == color).Take(8).ToList();
-                        <div>
-                            <h3><span class="side-dot @(color == Color.White ? "white" : "black")"></span> As @(color == Color.White ? "White" : "Black")</h3>
-                            @if (rows.Count == 0) { <p class="note">No games.</p> }
-                            else
-                            {
-                                <table class="stat-table openings">
-                                    <tr><th>Opening</th><th class="n">Games</th><th class="n">Score</th><th class="n" title="Your winning chances after move 10 (50% = equal), averaged">After move 10</th></tr>
-                                    @foreach (var o in rows)
-                                    {
-                                        var key = $"open-{color}-{o.Name}";
-                                        <tr>
-                                            <td><button class="num-link" @onclick="() => Toggle(key)">@o.Name</button></td>
-                                            <td class="n">@o.Games.Count</td>
-                                            <td class="n">@Pct(o.Games.Sum(g => g.Info.Score), o.Games.Count)</td>
-                                            <td class="n @(o.AverageWin is double aw ? (aw < 42 ? "bad-text" : aw > 58 ? "good-text" : "") : "")">@(o.AverageWin is double w ? $"{w:0}%" : "–")</td>
-                                        </tr>
-                                        @if (_open == key) { <tr><td colspan="4">@RenderGames(o.Games, CoachThresholds.OpeningEvalPly)</td></tr> }
-                                    }
-                                </table>
-                            }
+                        <div class="segmented tiny">
+                            <button class="seg @(_progress == 0 ? "chosen" : "")" @onclick="() => _progress = 0">Accuracy</button>
+                            <button class="seg @(_progress == 1 ? "chosen" : "")" @onclick="() => _progress = 1">Blunders</button>
+                            @if (report.Focus is not null) { <button class="seg @(_progress == 2 ? "chosen" : "")" @onclick="() => _progress = 2">#1 leak</button> }
                         </div>
+                        @((MarkupString)(_progress switch
+                        {
+                            1 => WeekChart(report.Weeks, w => w.BlundersPerGame, "0.0", "blunders per game"),
+                            2 => WeekChart(report.Weeks, w => w.FocusPerGame, "0.0", "per game"),
+                            _ => WeekChart(report.Weeks, w => w.Accuracy, "0", "% accuracy"),
+                        }))
+                        <p class="card-foot">@ProgressVerdict(report)</p>
                     }
-                </div>
-            </section>
-
-            @* 7. Converting *@
-            <section class="panel coach-section">
-                <div class="panel-title">Converting and saving</div>
-                <p>
-                    You had a winning position (80%+) in <button class="num-link" @onclick='() => Toggle("winning")'>@report.HadWinning.Count game@(report.HadWinning.Count == 1 ? "" : "s")</button>
-                    and won @report.Converted@(report.HadWinning.Count > 0 ? $" ({Pct(report.Converted, report.HadWinning.Count)})" : "").
-                    @if (report.HadWinning.Count >= 5 && report.Converted >= 0.85 * report.HadWinning.Count) { <span>That's solid converting.</span> }
-                </p>
-                @if (_open == "winning") { @RenderGames(report.HadWinning, null) }
-                <p>
-                    You were losing (20% or less) in <button class="num-link" @onclick='() => Toggle("losing")'>@report.HadLosing.Count game@(report.HadLosing.Count == 1 ? "" : "s")</button>
-                    and saved @report.Saved@(report.HadLosing.Count > 0 ? $" ({Pct(report.Saved, report.HadLosing.Count)})" : "") with a win or a draw.
-                </p>
-                @if (_open == "losing") { @RenderGames(report.HadLosing, null) }
-            </section>
-
-            @* 8. Progress *@
-            <section class="panel coach-section">
-                <div class="panel-title">Progress, week by week</div>
-                @if (report.Weeks.Count < 2) { <p class="note">Charts appear once you have games in two or more weeks.</p> }
-                else
-                {
-                    <div class="chart-grid">
-                        <div class="mini-chart"><div class="chart-label">Blunders per game (lower is better)</div>@((MarkupString)WeekChart(report.Weeks, w => w.BlundersPerGame, "0.0", "per game"))</div>
-                        <div class="mini-chart"><div class="chart-label">Accuracy</div>@((MarkupString)WeekChart(report.Weeks, w => w.Accuracy, "0", "%"))</div>
-                    </div>
-                }
-                <p class="note">Only compared with your own past games. Overall accuracy: @report.Accuracy.ToString("0")% over @report.Games.Count games (@report.Wins won, @report.Draws drawn, @report.Losses lost).</p>
-            </section>
+                </section>
+            </div>
         }
 
-        <section class="panel coach-data">
-            <div class="panel-title">Your data</div>
+        <details class="dash-data">
+            <summary>Your data and settings</summary>
             <p class="note">Kept in this browser only. Use a backup to move it to another computer.</p>
             <div class="control-row data-row">
                 <button class="btn small" @onclick="ExportData">Download backup</button>
@@ -332,28 +385,49 @@
                 </label>
                 @if (_confirmClear)
                 {
-                    <button class="btn small danger-btn" @onclick="ClearData">Delete everything?</button>
+                    <button class="btn small danger-btn" @onclick="ClearData">Delete @Coach.Username's data?</button>
                     <button class="btn small" @onclick="() => _confirmClear = false">Keep</button>
                 }
-                else { <button class="btn small" @onclick="() => _confirmClear = true">Clear my data</button> }
+                else { <button class="btn small" @onclick="() => _confirmClear = true">Clear this player's data</button> }
             </div>
             @if (_dataMessage is not null) { <p class="note">@_dataMessage</p> }
-        </section>
+        </details>
+    }
+
+    @if (_drawer is { } d)
+    {
+        <div class="drawer-backdrop" @onclick="CloseDrawer"></div>
+        <aside class="drawer" role="dialog" aria-label="@d.Title">
+            <div class="drawer-head">
+                <div>
+                    <h2>@d.Title</h2>
+                    @if (d.Sub is not null) { <p class="note">@d.Sub</p> }
+                </div>
+                <button class="icon-btn" title="Close (Esc)" @onclick="CloseDrawer">✕</button>
+            </div>
+            <div class="drawer-body">@d.Body</div>
+        </aside>
     }
 </main>
 
 @code {
-    private bool _loaded, _editingName, _confirmClear;
+    private static readonly string[] Palette = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#6250d6"];
+
+    private bool _loaded, _adding, _confirmClear, _profilesOpen;
+    private string? _confirmRemove;
     private string _nameInput = "";
     private TimeClass? _class;
-    private string? _open;
+    private int _progress;
     private readonly Dictionary<string, int> _shown = new();
     private string? _dataMessage;
     private ElementReference _pgnInput, _pgnInput2, _backupInput;
     private Timer? _timer;
     private int _version = -1;
 
-    private IEnumerable<TimeClass> Classes => Coach.Analysed.Select(g => g.Info.TimeClass).Distinct().OrderBy(c => c);
+    private sealed record DrawerContent(string Title, string? Sub, RenderFragment Body);
+    private DrawerContent? _drawer;
+
+    private sealed record Slice(string Title, int Count, List<Finding> Moments, List<AnalysedGame> Games);
 
     protected override async Task OnInitializedAsync()
     {
@@ -377,9 +451,32 @@
     private async Task SaveName()
     {
         if (string.IsNullOrWhiteSpace(_nameInput)) return;
-        _editingName = false;
+        _adding = false;
+        _class = null;
         await Coach.SetUsername(_nameInput);
+        _nameInput = "";
         _ = SyncThenAnalyse();
+    }
+
+    private void StartAdding() { _profilesOpen = false; _adding = true; _nameInput = ""; }
+
+    private async Task Switch(string user)
+    {
+        _profilesOpen = false;
+        _class = null;
+        _drawer = null;
+        if (user.Equals(Coach.Username, StringComparison.OrdinalIgnoreCase)) return;
+        await Coach.SwitchTo(user);
+        Coach.Start();
+        if (Coach.LastSync is not { } ls || DateTime.UtcNow - ls > TimeSpan.FromMinutes(5)) _ = SyncThenAnalyse();
+    }
+
+    private async Task Remove(string user)
+    {
+        _confirmRemove = null;
+        _profilesOpen = false;
+        await Coach.RemoveProfile(user);
+        Coach.Start();
     }
 
     private Task Sync() => SyncThenAnalyse();
@@ -388,9 +485,14 @@
 
     private void Resume() { Coach.PausedByUser = false; Coach.Start(); }
 
-    private void SetClass(TimeClass? c) { _class = c; _open = null; }
+    private void SetClass(TimeClass? c) { _class = c; _drawer = null; }
 
-    private void Toggle(string key) => _open = _open == key ? null : key;
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") { _drawer = null; _profilesOpen = false; }
+    }
+
+    private void CloseDrawer() => _drawer = null;
 
     private async Task SetMax(string? value)
     {
@@ -404,42 +506,62 @@
         return secs < 90 ? "a minute" : secs < 3600 ? $"{secs / 60:0} min" : $"{secs / 3600:0.0} h";
     }
 
-    private sealed record Session(DateOnly Day, List<AnalysedGame> Games, List<Finding> Mistakes);
-
-    /// <summary>The most recent day with analysed games, and its mistakes (biggest first).</summary>
-    private static Session LatestSession(CoachReport r)
-    {
-        if (r.Games.Count == 0) return new Session(default, [], []);
-        var day = DateOnly.FromDateTime(r.Games[0].When.ToLocalTime());
-        var games = r.Games.Where(g => DateOnly.FromDateTime(g.When.ToLocalTime()) == day).ToList();
-        var mistakes = games.SelectMany(g => g.Findings).Where(f => f.Loss >= CoachThresholds.MistakeLoss)
-            .OrderByDescending(f => f.Loss).Take(8).ToList();
-        return new Session(day, games, mistakes);
-    }
-
-    private async Task Open(Finding f)
-    {
-        if (Coach.Get(f.GameId) is not { } g) return;
-        await Coach.MarkSeen(f);
-        OpenGame(g, f.Ply, $"{f.MoveNumber}{f.Played}: {f.Sentence}");
-    }
-
-    private void OpenGame(AnalysedGame g, int? ply, string? note = null)
-    {
-        Coach.ShareReview(g);
-        var i = g.Info;
-        string me = Coach.Username;
-        string white = i.Me == Color.White ? $"{me} ({i.MyRating})" : $"{i.Opponent} ({i.OpponentRating})";
-        string black = i.Me == Color.Black ? $"{me} ({i.MyRating})" : $"{i.Opponent} ({i.OpponentRating})";
-        State.Review = new ReviewRequest(g.Game, white, black, note ?? $"chess.com {i.TimeControlText} · {When(i.EndUtc)}", ply);
-        Nav.NavigateTo("./");
-    }
+    private void StartToday() => Nav.NavigateTo(_class is TimeClass c ? $"coach/today?class={c}" : "coach/today");
 
     private void OpenPuzzles()
     {
         State.OpenMistakePuzzles = true;
         Nav.NavigateTo("puzzles");
     }
+
+    // ================================================================== drawer contents
+
+    private void OpenFindings(string title, string? sub, List<Finding> list)
+    {
+        string key = "f:" + title;
+        _shown.Remove(key);
+        _drawer = new DrawerContent(title, sub, list.Count == 0 ? Empty() : RenderFindings(list, key, 12));
+    }
+
+    private void OpenGames(string title, string? sub, List<AnalysedGame> games, int? ply = null, bool thrown = false) =>
+        _drawer = new DrawerContent(title, sub, games.Count == 0 ? Empty() : RenderGames(games, ply, thrown));
+
+    private void OpenMotif(MotifCount? m)
+    {
+        if (m is null) return;
+        string name = Capital(Tactics.Name(m.Motif));
+        OpenFindings(m.Against ? $"{name}s you fell for" : $"{name}s you missed",
+            m.Against ? "Your opponent had this tactic and you let it happen." : "You had this tactic and played something else.",
+            m.Findings.OrderByDescending(f => f.Loss).ToList());
+    }
+
+    private void OpenSlice(Slice s)
+    {
+        if (s.Moments.Count > 0) OpenFindings(s.Title, "The moment that decided each game. Click a board to see it in the game.", s.Moments.OrderByDescending(f => f.Loss).ToList());
+        else OpenGames(s.Title, null, s.Games);
+    }
+
+    private void OpenLeaks(CoachReport report) =>
+        _drawer = new DrawerContent("All mistake types", "Each mistake counted once, under its main cause. Bars show what they cost (win chances given away, added up; 1 = one whole game).", LeaksBody(report));
+
+    private RenderFragment LeaksBody(CoachReport report) => __builder =>
+    {
+        var rows = report.Leaks.Where(l => l.Findings.Count > 0).ToList();
+        double max = rows.Count == 0 ? 1 : rows.Max(l => l.Cost);
+        <div class="leak-bars">
+            @foreach (var l in rows)
+            {
+                <button class="leak-bar-row @(l == report.Focus ? "focus-row" : "")" @onclick="() => OpenFindings(Leaks.Title(l.Leak), LeakAdvice.Explain(l.Leak), l.Findings.OrderByDescending(f => f.Loss).ToList())">
+                    <span class="leak-name">@Leaks.Title(l.Leak)</span>
+                    <span class="bar"><i style="width:@BarPct(l.Cost, max)%"></i></span>
+                    <span class="leak-num">@l.Findings.Count× · @l.Cost.ToString("0.0")</span>
+                </button>
+            }
+        </div>
+        <p class="note">"Other (positional)" is what no rule could name for sure: slow, quiet mistakes.</p>
+    };
+
+    private static RenderFragment Empty() => __builder => { <p class="note">Nothing here yet.</p> };
 
     private RenderFragment RenderFindings(List<Finding> list, string key, int initial) => __builder =>
     {
@@ -461,9 +583,8 @@
                         </div>
                         <p>@f.Sentence</p>
                         <div class="finding-actions">
-                            <button class="text-btn" @onclick="() => Open(f)">Show on board</button>
+                            <button class="text-btn" @onclick="() => Open(f)">Show in the game</button>
                             @if (Coach.Seen(f)) { <span class="seen-mark">✓ looked at</span> }
-                            else if (key == "today") { <button class="text-btn" @onclick="() => Coach.MarkSeen(f)">Got it</button> }
                         </div>
                     </div>
                 </li>
@@ -471,50 +592,181 @@
         </ul>
         @if (list.Count > shown)
         {
-            <button class="linkish more" @onclick="() => _shown[key] = shown + 20">Show more (@(list.Count - shown) left)</button>
+            <button class="linkish more" @onclick="() => { _shown[key] = shown + 20; _drawer = _drawer! with { }; }">Show more (@(list.Count - shown) left)</button>
         }
     };
 
-    private RenderFragment RenderGames(List<AnalysedGame> games, int? ply) => __builder =>
+    private RenderFragment RenderGames(List<AnalysedGame> games, int? ply, bool thrown) => __builder =>
     {
         <ul class="game-list">
-            @foreach (var g in games.Take(30))
+            @foreach (var g in games.Take(40))
             {
+                var throw_ = thrown && g.Info.Score < 1 ? g.Findings.Where(f => f.ThrewWin).OrderByDescending(f => f.Loss).FirstOrDefault() : null;
                 <li>
-                    <button class="num-link" @onclick="() => OpenGame(g, ply is int p && p <= g.Game.Moves.Count ? p : null)">
-                        @ResultWord(g) vs @g.Info.Opponent (@g.Info.OpponentRating)
-                    </button>
-                    <span class="note inline">@g.Info.TimeControlText · @When(g.Info.EndUtc)@(g.Opening is { } o ? $" · {o.Name}" : "")</span>
+                    <span class="result-dot @(g.Info.Score == 1 ? "won" : g.Info.Score == 0.5 ? "drew" : "lost")">@ResultWord(g)[0]</span>
+                    <div>
+                        <button class="num-link" @onclick="() => OpenGame(g, throw_?.Ply ?? (ply is int p && p <= g.Game.Moves.Count ? p : null))">
+                            vs @g.Info.Opponent (@g.Info.OpponentRating)
+                        </button>
+                        <span class="note inline">@g.Info.TimeControlText · @When(g.Info.EndUtc) · @g.Accuracy.ToString("0")% accuracy@(g.Opening is { } o ? $" · {o.Name}" : "")</span>
+                        @if (throw_ is not null) { <div class="note">Let it slip with @throw_.MoveNumber@throw_.Played (from @throw_.WinBefore.ToString("0")% to @throw_.WinAfter.ToString("0")%).</div> }
+                    </div>
                 </li>
             }
         </ul>
-        @if (games.Count > 30) { <p class="note">…and @(games.Count - 30) more.</p> }
+        @if (games.Count > 40) { <p class="note">…and @(games.Count - 40) more.</p> }
     };
 
-    private RenderFragment StatRow(string label, (int Moves, List<Finding> Mistakes) b, string key) => __builder =>
+    private async Task Open(Finding f)
     {
-        <tr>
-            <td>@label</td>
-            <td class="n">@b.Moves</td>
-            <td class="n"><button class="num-link" @onclick="() => Toggle(key)">@b.Mistakes.Count</button></td>
-            <td class="n">@(b.Moves == 0 ? "–" : TimeStats.Rate(b).ToString("0.0"))</td>
-        </tr>
+        if (Coach.Get(f.GameId) is not { } g) return;
+        await Coach.MarkSeen(f);
+        OpenGame(g, f.Ply, $"{f.MoveNumber}{f.Played}: {f.Sentence}");
+    }
+
+    private void OpenGame(AnalysedGame g, int? ply, string? note = null)
+    {
+        Coach.ShareReview(g);
+        var i = g.Info;
+        string me = Coach.Username;
+        string white = i.Me == Color.White ? $"{me} ({i.MyRating})" : $"{i.Opponent} ({i.OpponentRating})";
+        string black = i.Me == Color.Black ? $"{me} ({i.MyRating})" : $"{i.Opponent} ({i.OpponentRating})";
+        State.Review = new ReviewRequest(g.Game, white, black, note ?? $"chess.com {i.TimeControlText} · {When(i.EndUtc)}", ply);
+        Nav.NavigateTo("./");
+    }
+
+    // ================================================================== cards
+
+    /// <summary>A half-circle gauge. Tone: 2 good, 1 fair, 0 needs work (also said in words, not by colour alone).</summary>
+    private RenderFragment Gauge(string label, double value, double max, string text, string sub, int tone, Action open, bool lowerIsBetter = false) => __builder =>
+    {
+        double f = Math.Clamp(value / max, 0, 1);
+        double a = Math.PI * (1 - f);
+        string x = (50 + 40 * Math.Cos(a)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        string y = (50 - 40 * Math.Sin(a)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+        string toneName = tone == 2 ? "good" : tone == 1 ? "fair" : "weak";
+        <button class="card gauge-card" @onclick="open" title="See the games behind this">
+            <div class="card-title">@label</div>
+            <svg class="gauge" viewBox="0 0 100 58" role="img" aria-label="@label: @text">
+                <path d="M10,50 A40,40 0 0 1 90,50" class="gauge-track" />
+                @if (f > 0.005) { <path d="M10,50 A40,40 0 0 1 @x,@y" class="gauge-fill @toneName" /> }
+                <text x="50" y="47" text-anchor="middle" class="gauge-num">@text</text>
+            </svg>
+            <div class="gauge-sub">@sub</div>
+            <div class="gauge-tone @toneName">@(tone == 2 ? "Good" : tone == 1 ? "OK" : "Work on it")</div>
+        </button>
     };
 
-    private static string TimeVerdict(TimeStats t)
+    private static RenderFragment EmptyGauge(string label, string why) => __builder =>
     {
-        if (t.Low.Moves < 20 || t.NotLow.Moves < 20) return "Not enough moves yet to compare.";
-        double low = TimeStats.Rate(t.Low), ok = TimeStats.Rate(t.NotLow);
-        if (low > ok * 1.5) return $"You make {low / Math.Max(ok, 0.1):0.0}× as many mistakes per move when low on time.";
-        if (low < ok * 0.8) return "You don't make more mistakes when low on time: your time trouble isn't costing you extra.";
-        return "Your mistake rate is about the same with or without time pressure.";
+        <div class="card gauge-card empty">
+            <div class="card-title">@label</div>
+            <svg class="gauge" viewBox="0 0 100 58" aria-hidden="true"><path d="M10,50 A40,40 0 0 1 90,50" class="gauge-track" /><text x="50" y="47" text-anchor="middle" class="gauge-num">–</text></svg>
+            <div class="gauge-sub">@why</div>
+        </div>
+    };
+
+    private static List<Slice> LossSlices(CoachReport r)
+    {
+        var all = r.LossCauses.Select(c => new Slice(c.Title, c.Games.Count, c.Moments, c.Games)).ToList();
+        return Merge(all);
+    }
+
+    private static List<Slice> MistakeSlices(CoachReport r)
+    {
+        var all = r.Leaks.Where(l => l.Findings.Count > 0)
+            .Select(l => new Slice(Leaks.Title(l.Leak), l.Findings.Count, l.Findings, [])).OrderByDescending(s => s.Count).ToList();
+        return Merge(all);
+    }
+
+    /// <summary>At most five slices: the four biggest, and the rest together.</summary>
+    private static List<Slice> Merge(List<Slice> all)
+    {
+        all = all.OrderBy(s => s.Title.StartsWith("Other") ? 1 : 0).ThenByDescending(s => s.Count).ToList();
+        var named = all.Where(s => !s.Title.StartsWith("Other")).ToList();
+        if (all.Count <= 5) return all;
+        var keep = named.Take(4).ToList();
+        var rest = all.Except(keep).ToList();
+        keep.Add(new Slice("Other reasons", rest.Sum(s => s.Count), rest.SelectMany(s => s.Moments).ToList(), rest.SelectMany(s => s.Games).ToList()));
+        return keep;
+    }
+
+    private static string Donut(List<Slice> slices, int total, string unit)
+    {
+        const double R = 36, C = 2 * Math.PI * R;
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var sb = new System.Text.StringBuilder($"<svg class=\"donut\" viewBox=\"0 0 100 100\" role=\"img\" aria-label=\"{total} {unit} by cause\">");
+        sb.Append($"<circle cx=\"50\" cy=\"50\" r=\"{R}\" fill=\"none\" stroke=\"var(--chart-grid)\" stroke-width=\"14\"/>");
+        double offset = 0;
+        for (int i = 0; i < slices.Count; i++)
+        {
+            double len = C * slices[i].Count / total;
+            // A thin gap between slices (the panel colour shows through).
+            double gap = slices.Count > 1 ? Math.Min(1.2, len / 3) : 0;
+            sb.Append($"<circle cx=\"50\" cy=\"50\" r=\"{R}\" fill=\"none\" stroke=\"{Palette[i % Palette.Length]}\" stroke-width=\"14\" " +
+                      $"stroke-dasharray=\"{(len - gap).ToString("0.##", inv)} {(C - len + gap).ToString("0.##", inv)}\" stroke-dashoffset=\"{(-offset).ToString("0.##", inv)}\" " +
+                      $"transform=\"rotate(-90 50 50)\"><title>{System.Net.WebUtility.HtmlEncode(slices[i].Title)}: {slices[i].Count}</title></circle>");
+            offset += len;
+        }
+        sb.Append($"<text x=\"50\" y=\"50\" text-anchor=\"middle\" class=\"donut-num\">{total}</text>");
+        sb.Append($"<text x=\"50\" y=\"62\" text-anchor=\"middle\" class=\"donut-unit\">{unit}</text></svg>");
+        return sb.ToString();
+    }
+
+    /// <summary>A tiny trend line with its last value.</summary>
+    private static string Spark(List<double> vals, string label)
+    {
+        vals = vals.TakeLast(12).ToList();
+        if (vals.Count < 2) return "";
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        double max = Math.Max(vals.Max(), 0.01), min = Math.Min(vals.Min(), 0);
+        const double W = 110, H = 30;
+        string Pt(int i) => $"{(3 + i * (W - 6) / (vals.Count - 1)).ToString("0.#", inv)},{(3 + (H - 6) * (1 - (vals[i] - min) / (max - min))).ToString("0.#", inv)}";
+        var pts = string.Join(" ", vals.Select((_, i) => Pt(i)));
+        return $"<span class=\"spark\" title=\"{label}\"><svg viewBox=\"0 0 {W} {H}\" width=\"{W}\" height=\"{H}\"><polyline points=\"{pts}\" fill=\"none\" stroke=\"var(--chart-line)\" stroke-width=\"2\" stroke-linejoin=\"round\"/>" +
+               $"<circle cx=\"{Pt(vals.Count - 1).Split(',')[0]}\" cy=\"{Pt(vals.Count - 1).Split(',')[1]}\" r=\"3\" fill=\"var(--chart-line)\"/></svg><small>{label}</small></span>";
+    }
+
+    private static double BarPct(double v, double max) => max <= 0 ? 0 : Math.Max(v > 0 ? 6 : 0, 100 * v / max);
+
+    private static string TimeSub(ClockRate c) => $"{c.Mistakes.Count} mistakes in {c.Moves} moves ({c.Rate:0.0} per 100).";
+
+    private static string OpeningSub(OpeningRow o, Color c) =>
+        $"{o.Games.Count} games as {(c == Color.White ? "White" : "Black")}, scoring {100 * o.Score:0}%" +
+        (o.AverageWin is double w ? $". After move 10 your chances averaged {w:0}%." : ".") + " Each game opens at move 10.";
+
+    private static string TimeVerdict(CoachReport r)
+    {
+        var low = r.Clock[^1];
+        var rest = r.Clock.Take(r.Clock.Count - 1).ToList();
+        int restMoves = rest.Sum(c => c.Moves);
+        if (low.Moves < 20 || restMoves < 20) return "Not enough low-clock moves yet to compare.";
+        double restRate = 100.0 * rest.Sum(c => c.Mistakes.Count) / restMoves;
+        if (low.Rate > restRate * 1.5) return $"You make {low.Rate / Math.Max(restRate, 0.1):0.0}× as many mistakes when low on time.";
+        if (low.Rate < restRate * 0.8) return "Time pressure isn't costing you extra mistakes.";
+        return "About the same with or without time pressure.";
+    }
+
+    private static string ProgressVerdict(CoachReport r)
+    {
+        var w = r.Weeks;
+        if (w.Count < 4) return $"{w.Count} weeks so far. Only compared with your own games.";
+        double before = w.Take(w.Count - 2).Average(x => x.BlundersPerGame), now = w.TakeLast(2).Average(x => x.BlundersPerGame);
+        return now < before * 0.85 ? $"Fewer blunders lately ({now:0.0} a game, down from {before:0.0}). Nice."
+             : now > before * 1.15 ? $"A few more blunders lately ({now:0.0} a game, was {before:0.0})."
+             : "Steady over the weeks.";
+    }
+
+    private static string DayName(DateOnly? d)
+    {
+        if (d is not { } day) return "";
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        return day == today ? "today" : day == today.AddDays(-1) ? "yesterday" : day.ToString("ddd d MMM");
     }
 
     private static string ResultWord(AnalysedGame g) => g.Info.Score == 1 ? "Won" : g.Info.Score == 0.5 ? "Drew" : "Lost";
 
     private static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
-
-    private static string Pct(double part, double whole) => whole == 0 ? "–" : $"{100 * part / whole:0}%";
 
     private static string When(DateTime utc)
     {
@@ -531,10 +783,10 @@
         return span.TotalMinutes < 1 ? "just now" : span.TotalHours < 1 ? $"{span.TotalMinutes:0} min ago" : span.TotalDays < 1 ? $"{span.TotalHours:0} h ago" : When(utc);
     }
 
-    /// <summary>A small line chart of one weekly number (one colour, values labelled at the ends).</summary>
+    /// <summary>A weekly line chart (one colour, values at the ends).</summary>
     private static string WeekChart(List<WeekPoint> weeks, Func<WeekPoint, double> value, string format, string unit)
     {
-        const int W = 420, H = 120, L = 34, R = 12, T = 12, B = 22;
+        const int W = 420, H = 150, L = 34, R = 14, T = 14, B = 22;
         var pts = weeks.TakeLast(16).ToList();
         var vals = pts.Select(value).ToList();
         double max = Math.Max(vals.Max(), 0.001), min = Math.Min(0, vals.Min());
@@ -542,22 +794,24 @@
         double X(int i) => pts.Count == 1 ? L : L + i * (W - L - R) / (double)(pts.Count - 1);
         double Y(double v) => T + (H - T - B) * (1 - (v - min) / (top - min));
         string F(double v) => v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
-        var sb = new System.Text.StringBuilder($"<svg class=\"week-chart\" viewBox=\"0 0 {W} {H}\" role=\"img\" aria-label=\"Weekly trend\" style=\"width:100%;height:auto;font:11px system-ui,sans-serif\">");
+        var sb = new System.Text.StringBuilder($"<svg class=\"week-chart\" viewBox=\"0 0 {W} {H}\" role=\"img\" aria-label=\"Weekly {unit}\">");
         foreach (var v in new[] { min, (min + max) / 2, max })
         {
             sb.Append($"<line x1=\"{L}\" x2=\"{W - R}\" y1=\"{F(Y(v))}\" y2=\"{F(Y(v))}\" stroke=\"var(--chart-grid)\"/>");
             sb.Append($"<text x=\"{L - 6}\" y=\"{F(Y(v) + 4)}\" text-anchor=\"end\" fill=\"var(--chart-text)\">{v.ToString(format)}</text>");
         }
-        sb.Append($"<polyline fill=\"none\" stroke=\"#2a78d6\" stroke-width=\"2\" stroke-linejoin=\"round\" points=\"{string.Join(" ", vals.Select((v, i) => $"{F(X(i))},{F(Y(v))}"))}\"/>");
+        sb.Append($"<polyline fill=\"none\" stroke=\"var(--chart-line)\" stroke-width=\"2\" stroke-linejoin=\"round\" points=\"{string.Join(" ", vals.Select((v, i) => $"{F(X(i))},{F(Y(v))}"))}\"/>");
         for (int i = 0; i < pts.Count; i++)
         {
-            sb.Append($"<circle cx=\"{F(X(i))}\" cy=\"{F(Y(vals[i]))}\" r=\"3.5\" fill=\"#2a78d6\" stroke=\"var(--chart-surface)\" stroke-width=\"1.5\"><title>Week of {pts[i].WeekStart:d MMM}: {vals[i].ToString(format)} {unit} ({pts[i].Games} games)</title></circle>");
+            sb.Append($"<circle cx=\"{F(X(i))}\" cy=\"{F(Y(vals[i]))}\" r=\"3.5\" fill=\"var(--chart-line)\" stroke=\"var(--chart-surface)\" stroke-width=\"1.5\"><title>Week of {pts[i].WeekStart:d MMM}: {vals[i].ToString(format)} {unit} ({pts[i].Games} games)</title></circle>");
             if (i == 0 || i == pts.Count - 1 || pts.Count <= 6)
                 sb.Append($"<text x=\"{F(X(i))}\" y=\"{H - 6}\" text-anchor=\"{(i == 0 && pts.Count > 1 ? "start" : i == pts.Count - 1 && pts.Count > 1 ? "end" : "middle")}\" fill=\"var(--chart-text)\">{pts[i].WeekStart:d MMM}</text>");
         }
         sb.Append("</svg>");
         return sb.ToString();
     }
+
+    // ================================================================== data
 
     private async Task UploadPgn() => await Upload(_pgnInput);
     private async Task UploadPgn2() => await Upload(_pgnInput2);
@@ -566,15 +820,22 @@
     {
         var text = await Coach.ReadFile(input);
         if (text is null) return;
+        if (Coach.Username.Length == 0)
+        {
+            // No username yet: take it from the file (the player in most of its games).
+            var name = ChessCom.MostCommonPlayer(text);
+            if (name is null) { _dataMessage = "That file has no games in it."; return; }
+            await Coach.SetUsername(name);
+        }
         int n = await Coach.ImportPgn(text);
-        _dataMessage = n == 0 ? $"No new games for {Coach.Username} in that file (the White/Black names must match your username)." : $"{n} games added.";
+        _dataMessage = n == 0 ? $"No new games for {Coach.Username} in that file (the White/Black names must match the username)." : $"{n} games added.";
         Coach.Start();
     }
 
     private async Task ExportData()
     {
         var json = await Coach.Export();
-        await Prefs.Download($"rlchess-coach-{DateTime.Now:yyyy-MM-dd}.json", json, "application/json");
+        await Prefs.Download($"rlchess-coach-{Coach.Username}-{DateTime.Now:yyyy-MM-dd}.json", json, "application/json");
         _dataMessage = "Backup downloaded. Open the Coach on the other computer and choose Restore backup.";
     }
 
@@ -590,13 +851,13 @@
     {
         _confirmClear = false;
         await Coach.ClearData();
-        _dataMessage = "Everything deleted. Press Sync now to fetch your games again.";
+        _dataMessage = "Deleted. Press Sync to fetch the games again.";
     }
 
     public void Dispose()
     {
         _timer?.Dispose();
-        // The analysis runs while this page is open (it would slow down games on the Play page).
-        Coach.Pause();
+        // The analysis runs while the Coach is open (it would slow down games on the Play page).
+        if (!Nav.Uri.Contains("/coach")) Coach.Pause();
     }
 }

@@ -24,6 +24,12 @@ public sealed record TimeStats(int Timed, (int Moves, List<Finding> Mistakes) Lo
     public static double Rate((int Moves, List<Finding> Mistakes) b) => b.Moves == 0 ? 0 : 100.0 * b.Mistakes.Count / b.Moves;
 }
 
+/// <summary>Mistakes per 100 moves in one clock situation.</summary>
+public sealed record ClockRate(string Name, int Moves, List<Finding> Mistakes)
+{
+    public double Rate => Moves == 0 ? 0 : 100.0 * Mistakes.Count / Moves;
+}
+
 public sealed record OpeningRow(Color Color, string Name, List<AnalysedGame> Games)
 {
     public double Score => Games.Count == 0 ? 0 : Games.Average(g => g.Info.Score);
@@ -60,6 +66,7 @@ public sealed class CoachReport
     public List<LossCause> LossCauses { get; private init; } = new();
     public List<MotifCount> Motifs { get; private init; } = new();
     public TimeStats Time { get; private init; } = null!;
+    public List<ClockRate> Clock { get; private init; } = new();
     public List<OpeningRow> Openings { get; private init; } = new();
     public List<AnalysedGame> HadWinning { get; private init; } = new();
     public List<AnalysedGame> HadLosing { get; private init; } = new();
@@ -138,6 +145,8 @@ public sealed class CoachReport
             LossCauses = causes.Values.OrderByDescending(c => c.Games.Count).ToList(),
             Motifs = motifs.OrderByDescending(m => m.Findings.Count).ToList(),
             Time = time, Openings = openings,
+            Clock = ClockBuckets.Names.Select((name, i) => new ClockRate(name, timed.Sum(g => g.BucketMoves[i]),
+                timedFindings.Where(f => f.ClockBucket == i).ToList())).ToList(),
             HadWinning = games.Where(g => g.MaxWin >= CoachThresholds.Winning).ToList(),
             HadLosing = games.Where(g => g.MinWin <= CoachThresholds.Losing).ToList(),
             Weeks = weeks,
