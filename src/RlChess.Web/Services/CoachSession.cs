@@ -208,6 +208,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _inProgress.Clear();
         LastSync = null; SyncMessage = SyncError = null; NewGames = 0; MaxGames = DefaultMaxGames;
         LastPracticeDay = null; PracticeStreak = 0;
+        PausedByUser = false; // a pause was for the other player
         _others.Clear();
         var db = await Db();
         await db.InvokeVoidAsync("use", p.Db);

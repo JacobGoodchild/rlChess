@@ -401,31 +401,48 @@ Nothing in rlChess uses this data by itself; it's there for when you want it.
 ## Coach: why you lose on chess.com
 
 The *Coach* page takes a chess.com username, fetches the newest games (200 by default) from chess.com's
-public API, and has Stockfish analyse them in your browser (two at a time, newest first, while the page is
-open; it resumes after a reload). Then it shows, for one time control or all:
+public API, and has Stockfish analyse them in your browser: one Stockfish per spare CPU core, newest games
+first, while the Coach is open (it carries on after a reload). The first results show within seconds and
+the dashboard fills in as games finish. Nothing is sent anywhere; there's no login.
 
-- **Today:** your last session's mistakes to look at (each opens on the board at that move, with the
-  game review's badges and eval bar), and how many *mistake puzzles* are due.
-- **Your #1 leak:** the kind of mistake that cost you the most win chances, what it means, one habit to
-  fix it, and a week-by-week chart. Below it, every mistake type with its count and cost.
-- **Where your games are lost** (the decisive mistake of each loss), **Tactics** (patterns you fell for /
-  missed), **Time** (mistakes per move when low on time or moving instantly; losses on time),
-  **Openings** (score and your winning chances after move 10), **Converting** (wins from winning
-  positions, saves from lost ones) and **Progress** (blunders per game and accuracy per week).
+**The dashboard** (one screen on a computer, cards stacked on a phone), for one time control or all:
 
-Every number opens the positions behind it. The "why" comes from hand-written rules, not AI: each mistake
-is checked for a hanging piece, a threat that was already there, a named tactic (fork, pin, skewer,
-discovered attack, back-rank mate, mate in a few) or a missed win of your own; when the rules aren't sure it
-says "other". Thresholds are in `src/RlChess.Engine/Coach/CoachThresholds.cs`; the rules and their tests
-are in `Coach/Detector.cs`, `Coach/Tactics.cs` and `tests/.../CoachDetectorTests.cs`.
+- **Gauges:** accuracy, converting (wins from winning positions), saving (draws or wins from lost ones) and
+  blunders per game. Each opens the games behind it.
+- **Today:** a few minutes of practice. *Start* opens a guided session: first the mistakes from your latest
+  games (find a better move; Stockfish checks it; then the coach says what went wrong), then your due
+  *mistake puzzles*, then a finish screen with your streak of days. Keys: Enter next, H show me, Esc back.
+- **Why you lose:** what decided your lost games (or all your mistakes), at most five slices.
+- **Your #1 leak:** the kind of mistake that cost you most, what it means, one habit to fix it, and a weekly
+  trend. *All mistake types* lists every type with its count and cost.
+- **Tactics** (patterns you fell for vs. missed), **Time** (mistakes per 100 moves by how much clock you had
+  left; games lost on time), **Openings** (only ones played 3+ times; the rest grouped), **Progress**
+  (accuracy, blunders or the #1 leak per week).
+
+Everything you can click opens a side panel with the real positions (each one opens on the board at that
+move, with the review's badges and eval bar).
+
+**The "why"** comes from hand-written rules, not AI. Each mistake gets one main cause: a hanging piece, a
+threat that was already there, a named tactic against you (fork, pin, skewer, discovered attack, back-rank
+mate, short mate), material lost to a forcing line, a mating attack, a lost pawn race, a missed win of your
+own, not punishing the opponent's mistake, or endgame technique. What no rule can name for sure is "other
+(positional)". "Threw away a win" and "low on time" aren't causes: they show in the Converting gauge and the
+Time card. Thresholds are in `src/RlChess.Engine/Coach/CoachThresholds.cs`; the rules and their tests are in
+`Coach/Detector.cs`, `Coach/Tactics.cs` and `tests/.../CoachDetectorTests.cs`.
 
 **Mistake puzzles:** a mistake becomes a puzzle when the better move was clearly the only good one. They
 come back after 1, 3, 7, 21 and 60 days when you solve them, and the next day when you don't (spaced
-repetition). Solve them from the Coach page or Puzzles → *Your mistakes*.
+repetition). They're in the Today session, and in Puzzles → *Your mistakes*.
 
-Your data stays in the browser (IndexedDB). *Your data* at the bottom of the page has a backup download /
-restore (to move it to another computer), *Clear my data*, and *Add a PGN file* (chess.com: Archive → select
-games → Download), which also works if chess.com's API can't be reached.
+**Players:** the name button at the top switches between players (add a friend's username; each keeps its
+own games and analysis) and *Compare* puts two players' numbers side by side. *Share* makes a picture of
+your summary (drawn on your computer) to send to someone.
+
+Your data stays in the browser (IndexedDB, one database per player). *Your data and settings* at the bottom
+has a backup download / restore (to move it to another computer), *Clear this player's data*, and *Add a
+PGN file* (chess.com: Archive → select games → Download), which also works if chess.com can't be reached.
+chess.com is asked one thing at a time; if it's busy, the Coach waits longer each time (3, 10, 30 s) and
+then says so.
 
 ## Puzzles
 

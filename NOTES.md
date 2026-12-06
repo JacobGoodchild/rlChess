@@ -302,3 +302,44 @@ A disabled "Lessons (soon)" tab marks where part 2 goes.
   command (`LichessCommand.cs`) stays: the owner runs it from his own PC with a bot account token kept on that
   PC. **Don't re-add a workflow, secrets or scheduled jobs for it** (or for the Coach: all Coach analysis
   happens in the visitor's browser).
+
+### What changed (round 2 of the Coach brief)
+
+- **Dashboard** (`Pages/CoachPage.razor`): header strip (player switcher, sync, progress, All/Bullet/Blitz/Rapid),
+  four half-circle gauges (accuracy, converting, saving, blunders per game; tone also in words), Today card,
+  "Why you lose" donut (≤5 slices: top 4 + "Other reasons"), #1 leak with sparkline, tactics paired bars
+  (fell for / missed), time columns (mistakes per 100 moves by clock left: >½, ¼–½, <¼, low), openings
+  (3+ games, rest grouped), progress line (placeholder until 2 weeks). Every chart element opens a right-hand
+  drawer with the positions or games (Esc closes). Chart colours: the Bots page palette (dataviz skill).
+  Note the global `svg { width: 18px }` rule in app.css: dashboard SVGs need explicit sizes.
+- **Today session** (`Pages/CoachToday.razor`, `/coach/today`): `CoachSession.Today()` = up to 5 unseen
+  mistakes from his latest day of games (with a known better move) + up to 12 due puzzles. A mistake step
+  shows the position before his move; his game move is refused ("try something else"); the best move or any
+  move Stockfish (150k nodes, own engine instance) rates within 6 win% of the best counts as found. Then the
+  coach sentence. Results feed the puzzle cards. Finish screen: count, day streak (`meta` lastDay/dayStreak),
+  confetti (off with reduced motion). The dashboard's Today card then says "Done for today" (with an optional
+  extra round) so a big backlog doesn't feel endless.
+- **Profiles:** one IndexedDB database per player (`rlchess-coach` for the first, `rlchess-coach-<name>` for
+  more); the list lives in localStorage `rlchess-coach-profiles`. Data from before profiles is adopted as the
+  first profile. `_generation` drops late results from workers of the previous profile. Compare reads the
+  other profile's database directly (`allFrom`) without switching. Backups restore into the backup's player.
+- **chess.com etiquette:** one request at a time, 400 ms between months; on 429/403/5xx/network errors it
+  waits 3, 10, 30 s (message shown) and then gives a plain message with the PGN-upload fallback.
+- **Share:** a 1200×630 PNG drawn on a canvas in the browser (gauges, #1 leak, habit); Web Share if the
+  device supports files, otherwise a download.
+- **Detectors:** new `Pin` cause (`Tactics.NewPin`: the reply pins a 3+ piece to the king, or to something
+  worth more when the material really goes; not when the pinner can just be taken) and `Board.LongLineGain`
+  (material at the last calm point within 16 half-moves, trusted only when Stockfish has the opponent
+  ≥ +1.5): catches losses that come after a quiet move or two. PV kept up to 20 half-moves.
+
+### Speed (measured in this sandbox: 4 cores → 3 Stockfish workers, 40 test games of ~80 half-moves)
+
+| Setup | First game | 40 games |
+|---|---|---|
+| Session 8: 2 workers, 30k/200k nodes | ~10 s | ~5.5 min |
+| 3 workers, skip book/forced moves, 8k nodes when decided | 10 s | 3 min 12 s |
+| + quick 15k / deep 120k nodes, 6k when decided | 6–7 s | 1 min 45 s – 2 min 10 s |
+
+A new player's dashboard is useful after ~15 s (8 games in 18 s). On a typical 8-core laptop (7 workers)
+expect roughly twice this speed. New games after a day's play: the sync stops at the first known game, and a
+handful of new games take seconds. 200-game run: see below.
