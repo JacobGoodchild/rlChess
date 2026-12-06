@@ -43,6 +43,12 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     public string Username { get; private set; } = "";
     public int MaxGames { get; private set; } = DefaultMaxGames;
     public DateTime? LastSync { get; private set; }
+    /// <summary>The last day today's practice was finished, and the run of days in a row up to it.</summary>
+    public DateOnly? LastPracticeDay { get; private set; }
+    public int PracticeStreak { get; private set; }
+    public bool DoneToday => LastPracticeDay == DateOnly.FromDateTime(DateTime.Now);
+    /// <summary>Days in a row, if the run is still alive (practised today or yesterday).</summary>
+    public int CurrentStreak => LastPracticeDay is { } d && d >= DateOnly.FromDateTime(DateTime.Now).AddDays(-1) ? PracticeStreak : 0;
     public bool Syncing { get; private set; }
     public string? SyncMessage { get; private set; }
     public string? SyncError { get; private set; }
@@ -95,6 +101,8 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         Username = await db.InvokeAsync<string?>("get", "meta", "username") ?? "";
         if (int.TryParse(await db.InvokeAsync<string?>("get", "meta", "maxGames"), out var max)) MaxGames = max;
         if (DateTime.TryParse(await db.InvokeAsync<string?>("get", "meta", "lastSync"), null, System.Globalization.DateTimeStyles.RoundtripKind, out var ls)) LastSync = ls;
+        LastPracticeDay = DateOnly.TryParse(await db.InvokeAsync<string?>("get", "meta", "lastDay"), System.Globalization.CultureInfo.InvariantCulture, out var lpd) ? lpd : null;
+        PracticeStreak = int.TryParse(await db.InvokeAsync<string?>("get", "meta", "dayStreak"), out var ps) ? ps : 0;
         _seen = ((await db.InvokeAsync<string?>("get", "meta", "seen")) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
 
         var games = await All("games");
@@ -185,6 +193,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         _generation++;
         _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _inProgress.Clear();
         LastSync = null; SyncMessage = SyncError = null; NewGames = 0; MaxGames = DefaultMaxGames;
+        LastPracticeDay = null; PracticeStreak = 0;
         var db = await Db();
         await db.InvokeVoidAsync("use", p.Db);
         await SaveProfiles(p.User);
@@ -527,6 +536,20 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     }
 
     public const int TodayMistakes = 5, TodayPuzzles = 12;
+
+    /// <summary>Marks today's practice done; returns the run of days in a row (today included).</summary>
+    public async Task<int> FinishDay()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        int streak = LastPracticeDay == today ? Math.Max(PracticeStreak, 1) : LastPracticeDay == today.AddDays(-1) ? PracticeStreak + 1 : 1;
+        LastPracticeDay = today;
+        PracticeStreak = streak;
+        var db = await Db();
+        await db.InvokeVoidAsync("put", "meta", "lastDay", today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        await db.InvokeVoidAsync("put", "meta", "dayStreak", streak.ToString());
+        Version++;
+        return streak;
+    }
 
     public TodayPlan Today(TimeClass? only = null)
     {

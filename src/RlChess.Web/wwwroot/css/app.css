@@ -1527,3 +1527,46 @@ button.gauge-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rg
     .donut-wrap { flex-wrap: wrap; justify-content: center; }
     .legend { flex-basis: 100%; }
 }
+
+/* ------------------------------------------------------------------ coach: today's session */
+.today-session { outline: none; }
+.today-panel { padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; position: relative; overflow: hidden; }
+.today-panel h2 { margin: 4px 0; font-size: 22px; color: var(--text-strong); }
+.today-top { display: flex; justify-content: space-between; align-items: center; }
+.today-top .text-btn { padding-left: 0; }
+.step-count { font-size: 13px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.step-dots { display: flex; gap: 5px; flex-wrap: wrap; }
+.step-dots i { width: 22px; height: 6px; border-radius: 3px; background: var(--panel-2); transition: background .3s, transform .3s; }
+.step-dots i.puzzle { width: 12px; }
+.step-dots i.now { background: var(--accent); transform: scaleY(1.4); }
+.step-dots i.ok { background: var(--tone-good); }
+.step-dots i.miss { background: var(--tone-weak); }
+.step-kind { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-strong); margin-top: 6px; }
+.step-game { font-size: 13px; color: var(--text-dim); }
+.prompt { display: flex; gap: 8px; align-items: center; font-size: 16px; color: var(--text-strong); background: var(--panel-2); border-radius: var(--radius); padding: 12px; }
+.prompt .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
+.verdict { font-size: 17px; padding: 12px; border-radius: var(--radius); animation: pop .25s ease-out; }
+.verdict.ok { background: color-mix(in srgb, var(--tone-good) 18%, transparent); color: var(--text-strong); border-left: 4px solid var(--tone-good); }
+.verdict.miss { background: color-mix(in srgb, var(--tone-weak) 15%, transparent); color: var(--text-strong); border-left: 4px solid var(--tone-weak); }
+.coach-says { font-size: 15px; color: var(--text-strong); line-height: 1.5; }
+.keys { margin-top: 6px; font-size: 12px; }
+kbd { font: 11px var(--font); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--panel-2); }
+@keyframes pop { from { transform: scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+.finish { text-align: center; padding: 10px 0; position: relative; z-index: 1; }
+.finish .control-row { justify-content: center; }
+.finish-badge { width: 76px; height: 76px; margin: 8px auto; border-radius: 50%; background: var(--tone-good); display: grid; place-items: center; animation: badge-pop .6s cubic-bezier(.2, 1.6, .4, 1); box-shadow: 0 0 0 8px color-mix(in srgb, var(--tone-good) 25%, transparent); }
+.finish-badge span { color: #fff; font-size: 40px; font-weight: 700; }
+@keyframes badge-pop { from { transform: scale(0); } to { transform: scale(1); } }
+.streak { font-size: 18px; font-weight: 700; color: var(--tone-fair); }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -10px; left: calc(var(--i) * 4.1%); width: 7px; height: 11px; border-radius: 2px; opacity: 0;
+    background: hsl(calc(var(--i) * 47deg) 75% 58%); animation: fall 2.4s ease-in calc(var(--i) * 45ms) 1 forwards; }
+@keyframes fall { 0% { opacity: 1; transform: translateY(0) rotate(0); } 100% { opacity: 0; transform: translateY(420px) rotate(540deg); } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } .finish-badge, .verdict { animation: none; } }
+.streak-line { font-size: 13px; font-weight: 700; color: var(--tone-fair); }
+.start-btn.secondary { font-size: 15px; font-weight: 600; }
+.confetti i:nth-child(3n) { animation-duration: 3s; width: 5px; }
+.confetti i:nth-child(4n+1) { animation-delay: calc(var(--i) * 20ms + 200ms); height: 7px; }
+.confetti i:nth-child(5n+2) { animation-name: fall-left; }
+.confetti i:nth-child(2n) { top: -30px; }
+@keyframes fall-left { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(-60px, 380px) rotate(-420deg); } }

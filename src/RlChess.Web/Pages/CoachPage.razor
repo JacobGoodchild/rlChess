@@ -179,16 +179,18 @@
                 @* ---------- Today ---------- *@
                 <section class="card today-card">
                     <div class="card-title">Today</div>
-                    @if (plan.Steps == 0)
+                    @if (plan.Steps == 0 || Coach.DoneToday)
                     {
                         <div class="today-done">
                             <span class="tick">✓</span>
                             <div>
-                                <b>All done for today.</b>
-                                <p class="note">New mistakes appear after your next games. @(Coach.PuzzleCards().Count is int n && n > 0 ? $"{n} puzzles in your set come back on their own." : "")</p>
+                                <b>@(Coach.DoneToday ? "Done for today." : "Nothing to practise right now.")</b>
+                                @if (Coach.CurrentStreak > 1) { <div class="streak-line">🔥 @Coach.CurrentStreak days in a row</div> }
+                                <p class="note">@(plan.Steps == 0 ? "New mistakes appear after your next games." : "Come back tomorrow: what you missed comes back then.")</p>
                             </div>
                         </div>
-                        @if (Coach.PuzzleCards().Count > 0) { <button class="btn" @onclick="OpenPuzzles">Practise extra puzzles</button> }
+                        @if (plan.Steps > 0) { <button class="btn start-btn secondary" @onclick="StartToday">Another round (@plan.Steps)</button> }
+                        else if (Coach.PuzzleCards().Count > 0) { <button class="btn" @onclick="OpenPuzzles">Practise extra puzzles</button> }
                     }
                     else
                     {
@@ -197,7 +199,7 @@
                             @if (plan.Mistakes.Count > 0 && plan.Puzzles.Count > 0) { <span class="plus">+</span> }
                             @if (plan.Puzzles.Count > 0) { <span><b>@plan.Puzzles.Count</b> puzzle@(plan.Puzzles.Count == 1 ? "" : "s")</span> }
                         </div>
-                        <div class="today-time">about @plan.Minutes min</div>
+                        <div class="today-time">about @plan.Minutes min@(Coach.CurrentStreak > 0 ? $" · 🔥 {Coach.CurrentStreak}-day streak" : "")</div>
                         <p class="note">@(plan.Mistakes.Count > 0 ? $"From your games of {DayName(plan.Day)}. Find the better move, then see why." : "Positions from your games, coming back so they stick.")</p>
                         <button class="btn primary start-btn" @onclick="StartToday">Start</button>
                     }

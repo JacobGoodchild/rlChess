@@ -1,0 +1,441 @@
+@page "/coach/today"
+@using RlChess.Engine.Coach
+@using RlChess.Web.Game
+@implements IAsyncDisposable
+@inject CoachSession Coach
+@inject AppState State
+@inject Prefs Prefs
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Today · Coach · rlChess</PageTitle>
+
+<TopBar />
+
+<main class="game today-session" @onkeydown="OnKey" tabindex="0" @ref="_root">
+    <section class="board-col">
+        <ChessBoard Pieces="_tracker.Pieces"
+                    Orientation="_orientation"
+                    LastMove="_lastMove"
+                    CheckSquare="CheckSquare"
+                    Selected="_selected"
+                    Dests="_dests"
+                    MovableColor="MovableColor"
+                    Animate="true"
+                    PositionKey="_positionKey"
+                    PromotionSquare="@(_pendingPromotion?.To ?? -1)"
+                    PromotionColor="_orientation"
+                    OnPromotion="OnPromotion"
+                    BadgeSquare="_badgeSquare"
+                    BadgeLabel="_badge"
+                    OnSquareDownCallback="OnSquareDown"
+                    OnSquareUpCallback="OnSquareUp" />
+    </section>
+
+    <aside class="side">
+        <div class="panel today-panel">
+            <div class="today-top">
+                <button class="text-btn" @onclick="Back" title="Back to the dashboard (Esc)">← Coach</button>
+                @if (_steps.Count > 0 && !_finished)
+                {
+                    <span class="step-count">@(_index + 1) of @_steps.Count</span>
+                }
+            </div>
+            @if (_steps.Count > 0)
+            {
+                <div class="step-dots" aria-hidden="true">
+                    @for (int i = 0; i < _steps.Count; i++)
+                    {
+                        var r = _results[i];
+                        <i class="@(i == _index && !_finished ? "now" : "") @(r is Result.Found or Result.Good ? "ok" : r is Result.Missed or Result.Shown ? "miss" : "") @(_steps[i].Puzzle is null ? "mistake" : "puzzle")"></i>
+                    }
+                </div>
+            }
+
+            @if (!_loaded)
+            {
+                <p class="note">Loading…</p>
+            }
+            else if (_finished)
+            {
+                int found = _results.Count(r => r is Result.Found or Result.Good);
+                <div class="finish">
+                    <div class="finish-badge"><span>✓</span></div>
+                    <h2>Done for today!</h2>
+                    <p class="lead">You found <b>@found of @_steps.Count</b>@(found == _steps.Count && _steps.Count > 1 ? ". Every single one." : ".")</p>
+                    @if (_streak > 1) { <p class="streak">🔥 @_streak days in a row</p> }
+                    else { <p class="note">Come back tomorrow to start a streak.</p> }
+                    @{ var missed = _steps.Where((s, i) => _results[i] is Result.Missed or Result.Shown).ToList(); }
+                    @if (missed.Count > 0) { <p class="note">The ones you missed come back tomorrow as puzzles.</p> }
+                    else { <p class="note">Puzzles you found come back in a few days, further apart each time.</p> }
+                    <div class="control-row">
+                        <button class="btn primary" @onclick="Back">Back to the dashboard</button>
+                        @if (Coach.PuzzleCards().Count > 0) { <button class="btn" @onclick="MorePuzzles">More puzzles</button> }
+                    </div>
+                </div>
+                <div class="confetti" aria-hidden="true">@for (int i = 0; i < 24; i++) { <i style="--i:@i"></i> }</div>
+            }
+            else if (_steps.Count == 0)
+            {
+                <h2>Nothing to do today</h2>
+                <p>No new mistakes and no puzzles due. Play some games and come back, or practise extra puzzles.</p>
+                <div class="control-row">
+                    <button class="btn primary" @onclick="Back">Back to the dashboard</button>
+                    @if (Coach.PuzzleCards().Count > 0) { <button class="btn" @onclick="MorePuzzles">Practise puzzles</button> }
+                </div>
+            }
+            else
+            {
+                var step = _steps[_index];
+                var g = step.Game;
+                <div class="step-kind">@(step.Puzzle is null ? "Your mistake" : "Puzzle from your game")</div>
+                <div class="step-game">vs @g.Info.Opponent (@g.Info.OpponentRating) · @g.Info.TimeControlText · @When(g.Info.EndUtc)</div>
+
+                @switch (_status)
+                {
+                    case Status.Trying:
+                        <div class="prompt">
+                            <span class="side-dot @(_orientation == Color.White ? "white" : "black")"></span>
+                            @if (step.Puzzle is null)
+                            {
+                                <span>Move @step.Source.MoveNumber.TrimEnd('.'). You played <b>@step.Source.Played</b> here. <b>Find a better move.</b></span>
+                            }
+                            else
+                            {
+                                <span><b>Your move.</b> Find the best move for @(_orientation == Color.White ? "White" : "Black").</span>
+                            }
+                        </div>
+                        @if (_message is not null) { <p class="note">@_message</p> }
+                        <div class="control-row">
+                            <button class="btn" @onclick="ShowAnswer" title="Shortcut: H">Show me</button>
+                        </div>
+                        break;
+                    case Status.Checking:
+                        <div class="prompt"><span class="spinner"></span><span>Checking your move…</span></div>
+                        break;
+                    case Status.Done:
+                        var res = _results[_index];
+                        <div class="verdict @(res is Result.Found or Result.Good ? "ok" : "miss")">
+                            <b>@(res switch { Result.Found => "Yes! That's it.", Result.Good => "Good move, that works too.", Result.Shown => "Here's the move.", _ => "Not quite." })</b>
+                            @if (step.Source.Best is { } best && res != Result.Found) { <span> The best was <b>@best</b>.</span> }
+                        </div>
+                        <p class="coach-says">@step.Source.Sentence</p>
+                        <div class="control-row">
+                            <button class="btn primary" @onclick="Next" title="Shortcut: Enter">@(_index + 1 < _steps.Count ? "Next" : "Finish")</button>
+                            <button class="btn" @onclick="OpenGame">See it in the game</button>
+                        </div>
+                        break;
+                }
+                <p class="keys note">Keys: <kbd>Enter</kbd> next · <kbd>H</kbd> show me · <kbd>Esc</kbd> back</p>
+            }
+        </div>
+    </aside>
+</main>
+
+@code {
+    private enum Status { Trying, Checking, Done }
+    private enum Result { None, Found, Good, Missed, Shown }
+
+    /// <summary>One step: a recent mistake (Puzzle null) or a due mistake puzzle.</summary>
+    private sealed record Step(Finding Source, AnalysedGame Game, Puzzle? Puzzle);
+
+    private readonly PieceTracker _tracker = new();
+    private readonly List<Step> _steps = new();
+    private Result[] _results = [];
+    private int _index;
+    private Status _status;
+    private bool _loaded, _finished, _clickedSelected;
+    private string? _message;
+    private int _streak;
+    private Position _pos = Position.FromFen(Position.StartFen);
+    private Position _start = Position.FromFen(Position.StartFen);
+    private Color _orientation = Color.White;
+    private Move? _lastMove;
+    private int _selected = -1;
+    private HashSet<int>? _dests;
+    private (int From, int To)? _pendingPromotion;
+    private int _positionKey;
+    private int _badgeSquare = -1;
+    private MoveLabel _badge;
+    private ElementReference _root;
+    private StockfishEngine? _engine;
+
+    private Color? MovableColor => _status == Status.Trying && !_finished && _steps.Count > 0 && _pendingPromotion is null ? _orientation : null;
+    private int CheckSquare => _pos.IsInCheck ? _pos.KingSquare(_pos.SideToMove) : -1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Prefs.LoadAsync();
+        await Coach.LoadAsync();
+        TimeClass? only = Enum.TryParse<TimeClass>(new Uri(Nav.Uri).Query.Replace("?class=", ""), out var c) ? c : null;
+        var plan = Coach.Today(only);
+        foreach (var f in plan.Mistakes) if (Coach.Get(f.GameId) is { } g) _steps.Add(new Step(f, g, null));
+        foreach (var p in plan.Puzzles) _steps.Add(new Step(p.Finding, p.Game, p.Puzzle));
+        _results = new Result[_steps.Count];
+        _loaded = true;
+        if (_steps.Count > 0) await LoadStep();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (first) { try { await _root.FocusAsync(); } catch (JSException) { } }
+    }
+
+    private async Task LoadStep()
+    {
+        var step = _steps[_index];
+        _status = Status.Trying;
+        _message = null;
+        _badgeSquare = -1;
+        ClearSelection();
+        if (step.Puzzle is { } p)
+        {
+            // Show the position before the opponent's move, then play it.
+            var before = Position.FromFen(p.Fen);
+            _orientation = before.SideToMove.Opponent();
+            _tracker.Reset(before);
+            _pos = before;
+            _lastMove = null;
+            _positionKey++;
+            _status = Status.Checking; // not movable until the opponent's move is shown
+            StateHasChanged();
+            await Task.Delay(450);
+            var setup = Notation.ParseUci(before, p.Moves[0]);
+            _tracker.Apply(before, setup);
+            _pos = before.Clone();
+            _pos.MakeMove(setup);
+            _lastMove = setup;
+            _positionKey++;
+            _status = Status.Trying;
+            await Sound(before, setup);
+        }
+        else
+        {
+            _pos = Position.FromFen(step.Source.FenBefore);
+            _orientation = _pos.SideToMove;
+            _tracker.Reset(_pos);
+            _lastMove = step.Source.Ply > 0 ? step.Game.Game.Moves[step.Source.Ply - 1] : null;
+            _positionKey++;
+        }
+        _start = _pos.Clone();
+    }
+
+    // ================================================================== moving
+
+    private void ClearSelection() { _selected = -1; _dests = null; }
+
+    private void OnSquareDown(int sq)
+    {
+        _clickedSelected = false;
+        if (MovableColor is not Color mine) { ClearSelection(); return; }
+        if (_selected >= 0 && _dests!.Contains(sq)) { _ = TryMove(_selected, sq); return; }
+        if (_pos[sq].IsColor(mine))
+        {
+            _clickedSelected = _selected == sq;
+            _selected = sq;
+            _dests = _pos.GetLegalMoves().Where(m => m.From == sq).Select(m => m.To).ToHashSet();
+        }
+        else ClearSelection();
+    }
+
+    private void OnSquareUp((int From, int To, bool Dragged) e)
+    {
+        if (e.Dragged)
+        {
+            if (e.To >= 0 && e.To != e.From && _selected == e.From && _dests!.Contains(e.To)) _ = TryMove(e.From, e.To);
+        }
+        else if (_clickedSelected && e.From == _selected) ClearSelection();
+        _clickedSelected = false;
+    }
+
+    private async Task TryMove(int from, int to)
+    {
+        var candidates = _pos.GetLegalMoves().Where(m => m.From == from && m.To == to).ToList();
+        if (candidates.Count == 0) return;
+        ClearSelection();
+        if (candidates.Any(m => m.IsPromotion)) { _pendingPromotion = (from, to); StateHasChanged(); return; }
+        await Submit(candidates[0]);
+    }
+
+    private async Task OnPromotion(PieceType type)
+    {
+        if (_pendingPromotion is not { } pp) return;
+        _pendingPromotion = null;
+        if (type == PieceType.None) return;
+        if (_pos.TryFindLegalMove(pp.From, pp.To, type, out var m)) await Submit(m);
+    }
+
+    private async Task Submit(Move move)
+    {
+        var step = _steps[_index];
+        var before = _pos.Clone();
+        string san = Notation.ToSan(before, move);
+        Play(before, move);
+        await Sound(before, move);
+
+        // His game move again: say so and let him try something else.
+        if (step.Puzzle is null && san == step.Source.Played)
+        {
+            _message = "That's the move you played in the game. Try something else.";
+            await Task.Delay(600);
+            Undo();
+            return;
+        }
+
+        Result result;
+        if (san == step.Source.Best || _pos.IsCheckmate) result = Result.Found;
+        else
+        {
+            _status = Status.Checking;
+            StateHasChanged();
+            result = await Judge(before, move, step) ? Result.Good : Result.Missed;
+        }
+        await Finish(result, move);
+    }
+
+    /// <summary>A different move is fine if Stockfish says it keeps nearly all of the best move's winning chances.</summary>
+    private async Task<bool> Judge(Position before, Move move, Step step)
+    {
+        try
+        {
+            _engine ??= new StockfishEngine(JS);
+            var after = before.Clone();
+            after.MakeMove(move);
+            var eval = await _engine.AnalyseAsync(after, new AnalysisLimit(null, null, 1, 150_000), null, CancellationToken.None);
+            double mine = 100 - eval.Score.WinPercent;
+            return mine >= step.Source.WinBefore - 6 && mine >= step.Source.WinAfter + 8;
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"[rlChess] Couldn't check the move: {e.Message}");
+            return false;
+        }
+    }
+
+    private async Task Finish(Result result, Move? played)
+    {
+        var step = _steps[_index];
+        _results[_index] = result;
+        bool ok = result is Result.Found or Result.Good;
+        _badge = result switch { Result.Found => MoveLabel.Best, Result.Good => MoveLabel.Good, Result.Missed => MoveLabel.Mistake, _ => MoveLabel.None };
+        _badgeSquare = played is Move pm && _badge != MoveLabel.None ? pm.To : -1;
+        _status = Status.Done;
+        await Coach.MarkSeen(step.Source);
+        if (step.Source.Puzzle is { } pz) await Coach.RecordPuzzle(pz.Id, ok);
+        if (!ok)
+        {
+            StateHasChanged();
+            await Prefs.PlaySound("gameover");
+            await Task.Delay(played is null ? 0 : 900);
+            await ShowBest();
+        }
+    }
+
+    /// <summary>Puts the starting position back and plays the best move.</summary>
+    private async Task ShowBest()
+    {
+        var step = _steps[_index];
+        Move? best = null;
+        if (step.Puzzle is { } p) best = Notation.ParseUci(_start, p.Moves[1]);
+        else if (step.Source.Best is { } san && Notation.TryParseSan(_start, san, out var m)) best = m;
+        _pos = _start.Clone();
+        _tracker.Reset(_pos);
+        _positionKey++;
+        StateHasChanged();
+        if (best is not Move b) return;
+        await Task.Delay(250);
+        Play(_start, b);
+        _badgeSquare = b.To;
+        _badge = MoveLabel.Best;
+        await Sound(_start, b);
+    }
+
+    private void Play(Position before, Move move)
+    {
+        _tracker.Apply(before, move);
+        _pos = before.Clone();
+        _pos.MakeMove(move);
+        _lastMove = move;
+        _positionKey++;
+    }
+
+    private void Undo()
+    {
+        _pos = _start.Clone();
+        _tracker.Reset(_pos);
+        _lastMove = null;
+        _positionKey++;
+        StateHasChanged();
+    }
+
+    private Task Sound(Position before, Move m)
+    {
+        var after = before.Clone();
+        after.MakeMove(m);
+        return Prefs.PlaySound(after.IsInCheck ? "check" : m.IsCapture ? "capture" : "move");
+    }
+
+    // ================================================================== flow
+
+    private async Task ShowAnswer()
+    {
+        if (_status != Status.Trying || _finished || _steps.Count == 0) return;
+        await Finish(Result.Shown, null);
+    }
+
+    private async Task Next()
+    {
+        if (_status != Status.Done) return;
+        if (_index + 1 < _steps.Count) { _index++; await LoadStep(); return; }
+        _finished = true;
+        _streak = await Coach.FinishDay();
+        await Prefs.PlaySound("gameover");
+    }
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Enter" or "ArrowRight" or " ": if (_status == Status.Done && !_finished) await Next(); break;
+            case "h" or "H": await ShowAnswer(); break;
+            case "Escape": Back(); break;
+        }
+    }
+
+    private void OpenGame()
+    {
+        var step = _steps[_index];
+        var g = step.Game;
+        Coach.ShareReview(g);
+        var i = g.Info;
+        string me = Coach.Username;
+        string white = i.Me == Color.White ? $"{me} ({i.MyRating})" : $"{i.Opponent} ({i.OpponentRating})";
+        string black = i.Me == Color.Black ? $"{me} ({i.MyRating})" : $"{i.Opponent} ({i.OpponentRating})";
+        State.Review = new ReviewRequest(g.Game, white, black, $"{step.Source.MoveNumber}{step.Source.Played}: {step.Source.Sentence}", step.Source.Ply);
+        Nav.NavigateTo("./");
+    }
+
+    private void Back() => Nav.NavigateTo("coach");
+
+    private void MorePuzzles()
+    {
+        State.OpenMistakePuzzles = true;
+        Nav.NavigateTo("puzzles");
+    }
+
+    private static string When(DateTime utc)
+    {
+        var d = utc.ToLocalTime();
+        var today = DateTime.Now.Date;
+        if (d.Date == today) return "today";
+        if (d.Date == today.AddDays(-1)) return "yesterday";
+        return d.ToString("d MMM");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_engine is not null) await _engine.DisposeAsync();
+        // The background analysis only runs while the Coach is open.
+        if (!Nav.Uri.Contains("/coach")) Coach.Pause();
+    }
+}
