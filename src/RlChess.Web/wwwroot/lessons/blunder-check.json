@@ -1,0 +1,26 @@
+{
+  "id": "blunder-check", "title": "The blunder check", "hook": "Ten seconds before every move that save whole games.", "band": 2, "icon": "K", "minutes": 7,
+  "leaks": ["hung-piece", "missed-threat", "lost-material"], "themes": ["hangingPiece"],
+  "steps": [
+    { "kind": "explain", "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "text": "Between 1000 and 1500, most games aren't decided by deep plans. They're decided by a piece left where it can be taken, or a threat nobody noticed. The fix isn't talent. It's a habit: a short check you run before every move, even the obvious ones." },
+    { "kind": "explain", "fen": "r1b1kbnr/pppp1ppp/8/4N1q1/2BnP3/8/PPPP1PPP/RNBQK2R w KQkq - 1 5",
+      "text": "The check has three questions. 1) What does their last move attack or threaten? 2) After the move I want to play, what can they capture, and what checks do they have? 3) Is every one of my pieces defended, or could it become loose? Here White grabbed a pawn with Nxe5, and Black's Qg5 now hits both the knight on e5 and the pawn on g2.",
+      "arrows": ["g5e5r", "g5g2r"], "marks": ["e5", "g2"] },
+    { "kind": "show", "fen": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "text": "Here is how quickly it goes wrong when the questions are skipped. Watch White take a 'free' pawn without asking what Black's reply threatens.",
+      "moves": ["Bc4", "Nd4", "Nxe5", "Qg5", "Nxf7", "Qxg2", "Rf1", "Qxe4+", "Be2", "Nf3#"], "mate": true,
+      "notes": ["A normal developing move.", "Black puts the knight on d4 and leaves e5 'hanging'. It's bait.", "White takes the pawn without checking what Black can do next.", "Question 1 would have caught this: the queen attacks e5 and g2 at once.", "White grabs more instead of defending.", "The g2 pawn falls and the rook on h1 is attacked.", "Saving the rook.", "Check, and the bishop must block.", "Forced.", "Mate. Every step was a skipped blunder check."] },
+    { "kind": "try", "fen": "2b2rk1/pp3ppp/1qp5/8/4n3/8/PPP2PPP/2BQR1K1 w - - 0 1",
+      "text": "The check works both ways: it also finds the pieces THEY left loose. White to move.",
+      "moves": ["Rxe4"],
+      "hint": "Count the attackers and defenders of every black piece. Which one has no defender at all?",
+      "why": "The knight on e4 had no defender. Spotting loose pieces is the same habit as protecting your own." },
+    { "kind": "try", "fen": "3r4/4kppp/8/8/8/8/P4PPP/3R2K1 w - - 0 1",
+      "text": "Last one: the rooks face each other on the d-file. What's the safe, simple move?",
+      "moves": ["Rxd8"],
+      "hint": "If you don't take, what can their rook do to yours?",
+      "why": "Rxd8 Kxd8 leaves a king and pawn ending where your extra a-pawn wins. Many other moves let Black take on d1 first, or keep rooks on so they get counterplay." },
+    { "kind": "recap", "text": "Before every move: what did their move attack, what can they capture or check after my move, and is anything of mine undefended? Ten seconds, every move, including the 'obvious' ones." }
+  ]
+}

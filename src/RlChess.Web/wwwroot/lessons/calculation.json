@@ -1,0 +1,13 @@
+{
+  "id": "calculation", "title": "Checks, captures, threats", "hook": "Look at the forcing moves first. Every time.", "band": 3, "icon": "N", "minutes": 6,
+  "leaks": ["missed-tactic", "lost-material", "tactic-against"], "themes": ["smotheredMate", "sacrifice"],
+  "steps": [
+    { "kind": "explain", "fen": "r6k/6pp/8/6N1/8/1Q6/8/6K1 w - - 0 1",
+      "text": "Strong players don't calculate everything. They pick candidate moves in a fixed order: checks first, then captures, then threats. Forcing moves limit the opponent's replies, so a line of them can be worked out to the end. Here White has two checks: Nf7+ and Qg8+. Follow each one until it stops being forcing.",
+      "arrows": ["g5f7", "b3g8"] },
+    { "kind": "try", "text": "White to move. Mate in four, using only checks.", "moves": ["Nf7+", "Kg8", "Nh6+", "Kh8", "Qg8+", "Rxg8", "Nf7#"], "mate": true,
+      "hint": "Start with the knight check. After the king goes to g8, a double check follows.",
+      "why": "Nf7+ Kg8, Nh6+ (double check, from knight and queen) Kh8, Qg8+! Rxg8 and Nf7 is mate: the king is smothered by its own pieces. Every move was forcing, which is why it could be calculated." },
+    { "kind": "recap", "text": "Each move, list the checks, then the captures, then the threats, for both sides. Follow forcing lines until they stop being forcing. Most tactics you miss are hiding in that list." }
+  ]
+}

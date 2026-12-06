@@ -1,0 +1,14 @@
+{
+  "id": "remove-defender", "title": "Remove the defender", "hook": "If one piece holds everything together, take it.", "band": 2, "icon": "Q", "minutes": 5,
+  "leaks": ["tactic-against", "missed-tactic", "lost-material"], "themes": ["capturingDefender", "deflection"],
+  "steps": [
+    { "kind": "explain", "fen": "3q1rk1/ppp2ppp/5n2/6B1/7Q/3B4/PPP2PPP/6K1 w - - 0 1",
+      "text": "White's queen and bishop both aim at h7. Only one black piece stops Qxh7 from being mate: the knight on f6. When a single defender is all that holds a position together, capture it (even with a more valuable piece), drive it away, or lure it elsewhere.",
+      "arrows": ["h4h7", "d3h7", "f6h7b"], "marks": ["f6"] },
+    { "kind": "try", "text": "White to move. Make Qxh7 work.",
+      "moves": ["Bxf6", "Qxf6", "Qxh7#"], "accept": ["Bxh7+"], "mate": true,
+      "hint": "Which piece guards h7? Capture it.",
+      "why": "Bxf6 removes the only guard of h7. Whatever Black recaptures with, Qxh7 is mate." },
+    { "kind": "recap", "text": "Ask of every enemy piece: what is it defending? If the answer is 'something important, and nothing else defends it', that piece is a target. Ask the same about your own pieces before you let them be traded or chased." }
+  ]
+}

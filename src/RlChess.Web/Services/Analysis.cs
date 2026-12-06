@@ -142,6 +142,29 @@ public sealed class PuzzleBank(HttpClient http)
         catch (Exception) { _loading = null; return []; }
     }
 
+    private readonly Dictionary<string, Task<List<Puzzle>>> _themes = new();
+
+    /// <summary>
+    /// Puzzles with one theme: wwwroot/puzzles/&lt;theme&gt;.tsv if tools/make-puzzles.py made one (a bigger set,
+    /// downloaded only when a lesson needs it), else the ones in the main set.
+    /// </summary>
+    public Task<List<Puzzle>> ThemeAsync(string theme)
+    {
+        if (!_themes.TryGetValue(theme, out var t)) _themes[theme] = t = LoadTheme(theme);
+        return t;
+    }
+
+    private async Task<List<Puzzle>> LoadTheme(string theme)
+    {
+        try
+        {
+            var list = Puzzle.ParseAll(await http.GetStringAsync($"puzzles/{theme}.tsv"));
+            if (list.Count > 0) return list;
+        }
+        catch (Exception) { }
+        return (await LoadAsync()).Where(p => p.Themes.Contains(theme)).ToList();
+    }
+
     private Task<List<Puzzle>>? _botLoading;
 
     /// <summary>Puzzles from your bots' missed chances (wwwroot/bot-puzzles.tsv, from the Arena's mine-puzzles command).</summary>

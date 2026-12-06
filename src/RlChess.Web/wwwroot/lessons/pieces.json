@@ -1,0 +1,30 @@
+{
+  "id": "pieces", "title": "How the pieces move", "hook": "Every piece, its moves, and what it's worth.", "band": 0, "icon": "P", "minutes": 6,
+  "leaks": [], "themes": [],
+  "steps": [
+    { "kind": "explain", "fen": "7k/8/8/3R4/8/8/8/K7 w - - 0 1",
+      "text": "The rook moves in straight lines: along its row or its column, as far as it likes, until something is in the way. It's worth about 5 pawns.",
+      "arrows": ["d5d8b", "d5d1b", "d5a5b", "d5h5b"] },
+    { "kind": "explain", "fen": "7k/8/8/3B4/8/8/8/K7 w - - 0 1",
+      "text": "The bishop moves diagonally, as far as it likes. A bishop always stays on squares of one colour. It's worth about 3 pawns.",
+      "arrows": ["d5a8b", "d5h1b", "d5a2b", "d5g8b"] },
+    { "kind": "explain", "fen": "7k/8/8/3Q4/8/8/8/K7 w - - 0 1",
+      "text": "The queen moves like a rook and a bishop together. It's the strongest piece, worth about 9 pawns, so don't give it away.",
+      "arrows": ["d5d8b", "d5d1b", "d5a5b", "d5h5b", "d5a8b", "d5h1b", "d5a2b", "d5g8b"] },
+    { "kind": "explain", "fen": "7k/8/8/3N4/8/8/8/K7 w - - 0 1",
+      "text": "The knight jumps in an L shape: two squares one way and one square to the side. It's the only piece that can jump over others. Worth about 3 pawns.",
+      "marks": ["b6", "b4", "c7", "c3", "e7", "e3", "f6", "f4"] },
+    { "kind": "explain", "fen": "7k/8/8/8/8/8/3P4/K7 w - - 0 1",
+      "text": "Pawns move straight forward one square (two on their very first move), but capture one square diagonally forward. A pawn that reaches the far end becomes a queen (or another piece). The king moves one square in any direction and must never be left in check.",
+      "arrows": ["d2d4b"] },
+    { "kind": "try", "fen": "8/8/8/3q4/8/2N5/1K6/7k w - - 0 1",
+      "text": "Your turn. The knight can capture the black queen. Find the jump.", "moves": ["Nxd5"],
+      "hint": "Count two squares up and one to the right from c3.",
+      "why": "The knight on c3 jumps to d5 and captures the queen: a 3-point piece for a 9-point one." },
+    { "kind": "try", "fen": "8/4P3/8/8/8/8/k7/6K1 w - - 0 1",
+      "text": "One more: make a new queen.", "moves": ["e8=Q"],
+      "hint": "Push the pawn to the last row and choose the queen.",
+      "why": "The pawn reaches the 8th row and becomes a queen. Now White has a queen against a lone king." },
+    { "kind": "recap", "text": "Pawn 1, knight 3, bishop 3, rook 5, queen 9. Before you trade, count: give less than you get." }
+  ]
+}

@@ -2,6 +2,7 @@
 @using RlChess.Engine.Coach
 @implements IDisposable
 @inject CoachSession Coach
+@inject LessonLibrary Library
 @inject AppState State
 @inject Prefs Prefs
 @inject NavigationManager Nav
@@ -250,6 +251,10 @@
                         <h2>@Leaks.Title(focus.Leak)</h2>
                         <p>@LeakAdvice.Explain(focus.Leak)</p>
                         <p class="habit"><b>Habit:</b> @LeakAdvice.Habit(focus.Leak)</p>
+                        @if (LessonFor(Leaks.Id(focus.Leak)) is { } focusLesson)
+                        {
+                            <a class="leak-lesson" href="@($"learn/{focusLesson.Id}")">Lesson: @focusLesson.Title →</a>
+                        }
                         <div class="leak-foot">
                             <button class="num-link" @onclick="() => OpenFindings(Leaks.Title(focus.Leak), LeakAdvice.Explain(focus.Leak), focus.Findings.OrderByDescending(f => f.Loss).ToList())">
                                 @focus.Findings.Count times in @focus.Games games
@@ -278,7 +283,11 @@
                                 var fell = report.Motifs.FirstOrDefault(m => m.Motif == motif && m.Against);
                                 var miss = report.Motifs.FirstOrDefault(m => m.Motif == motif && !m.Against);
                                 <div class="pair-row">
-                                    <span class="pair-name">@Capital(Tactics.Name(motif))</span>
+                                    @if (LessonFor(Leaks.MotifId(motif, true)) is { } ml)
+                                    {
+                                        <a class="pair-name lesson-name" href="@($"learn/{ml.Id}")" title="Lesson: @ml.Title">@Capital(Tactics.Name(motif)) →</a>
+                                    }
+                                    else { <span class="pair-name">@Capital(Tactics.Name(motif))</span> }
                                     <div class="pair">
                                         <button class="hbar against @(fell is null ? "zero" : "")" style="width:@BarPct(fell?.Findings.Count ?? 0, maxM)%" disabled="@(fell is null)"
                                                 title="Fell for: @(fell?.Findings.Count ?? 0)" @onclick="() => OpenMotif(fell)"><span>@(fell?.Findings.Count ?? 0)</span></button>
@@ -436,8 +445,14 @@
 
     private sealed record Slice(string Title, int Count, List<Finding> Moments, List<AnalysedGame> Games);
 
+    private List<RlChess.Engine.Lessons.Lesson> _lessonIndex = new();
+
+    /// <summary>The lesson for a mistake id (cause or tactic), or null.</summary>
+    private RlChess.Engine.Lessons.Lesson? LessonFor(string id) => _lessonIndex.FirstOrDefault(l => l.Leaks.Contains(id));
+
     protected override async Task OnInitializedAsync()
     {
+        _ = Library.IndexAsync().ContinueWith(t => { _lessonIndex = t.Result; InvokeAsync(StateHasChanged); });
         await Coach.LoadAsync();
         _loaded = true;
         _timer = new Timer(_ => { if (Coach.Version != _version) { _version = Coach.Version; InvokeAsync(StateHasChanged); } }, null, 500, 500);
@@ -563,6 +578,10 @@
                     <span class="bar"><i style="width:@BarPct(l.Cost, max)%"></i></span>
                     <span class="leak-num">@l.Findings.Count× · @l.Cost.ToString("0.0")</span>
                 </button>
+                @if (LessonFor(l.Id) is { } ll)
+                {
+                    <a class="leak-lesson row-lesson" href="@($"learn/{ll.Id}")">Lesson: @ll.Title →</a>
+                }
             }
         </div>
         <p class="note">"Other (positional)" is what no rule could name for sure: slow, quiet mistakes.</p>

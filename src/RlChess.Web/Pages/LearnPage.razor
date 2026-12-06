@@ -1,0 +1,148 @@
+@page "/learn"
+@using RlChess.Engine.Coach
+@using RlChess.Engine.Lessons
+@inject LessonLibrary Library
+@inject CoachSession Coach
+@inject NavigationManager Nav
+
+<PageTitle>Learn · rlChess</PageTitle>
+
+<TopBar />
+
+<main class="learn">
+    <header class="learn-head">
+        <div>
+            <h1>Learn</h1>
+            <p class="learn-sub">Short lessons on the board, from how the pieces move to rook endings. Each one ends with exercises@(Coach.Username.Length > 0 ? ", including positions from your own games" : "").</p>
+        </div>
+        <div class="learn-summary">
+            <div><b>@_lessons.Count(l => Coach.LessonState(l.Id).Done)</b><span>of @_lessons.Count done</span></div>
+            <div><b>@_lessons.Count(l => Coach.LessonState(l.Id).Mastered)</b><span>mastered</span></div>
+        </div>
+    </header>
+
+    @if (!_loaded)
+    {
+        <div class="tile-grid">
+            @for (int i = 0; i < 6; i++) { <div class="lesson-tile skeleton"></div> }
+        </div>
+    }
+    else if (_lessons.Count == 0)
+    {
+        <div class="empty-state panel">
+            <h2>Lessons didn't load</h2>
+            <p>Check your connection and try again.</p>
+            <button class="btn primary" @onclick="Reload">Try again</button>
+        </div>
+    }
+    else
+    {
+        @if (_forYou.Count > 0)
+        {
+            <section class="for-you">
+                <h2>For you <span class="band-range">from @(Coach.Username.Length > 0 ? Coach.Username + "'s" : "your") Coach games</span></h2>
+                <div class="tile-grid for-you-grid">
+                    @foreach (var (l, why) in _forYou)
+                    {
+                        @Tile(l, why)
+                    }
+                </div>
+            </section>
+        }
+        else if (Coach.Username.Length == 0)
+        {
+            <section class="for-you hint-card">
+                <p><b>Want lessons picked for you?</b> Add your chess.com name in the <a href="coach">Coach</a>: it finds the mistakes you make most and suggests the lessons that fix them.</p>
+            </section>
+        }
+
+        @for (int b = 0; b < Lesson.BandNames.Length; b++)
+        {
+            int band = b;
+            var list = _lessons.Where(l => l.Band == band).ToList();
+            if (list.Count == 0) continue;
+            int done = list.Count(l => Coach.LessonState(l.Id).Done);
+            <section class="band band-@band @(band == _myBand ? "mine" : "")">
+                <h2>
+                    @Lesson.BandNames[band] <span class="band-range">@Lesson.BandRanges[band]</span>
+                    @if (band == _myBand) { <span class="you-tag">your level</span> }
+                    <span class="band-count">@done of @list.Count done</span>
+                </h2>
+                <div class="band-bar"><i style="width:@(100 * done / list.Count)%"></i></div>
+                <div class="tile-grid">
+                    @foreach (var l in list)
+                    {
+                        @Tile(l, null)
+                    }
+                </div>
+            </section>
+        }
+    }
+</main>
+
+@code {
+    private List<Lesson> _lessons = new();
+    private List<(Lesson Lesson, string Why)> _forYou = new();
+    private bool _loaded;
+    private int _myBand = -1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _lessons = await Library.IndexAsync();
+        _loaded = true;
+        StateHasChanged();
+        await Coach.LoadAsync();
+        Recommend();
+    }
+
+    private void Recommend()
+    {
+        _forYou.Clear();
+        if (Coach.Rating is int r) _myBand = Lesson.BandOf(r);
+        if (!Coach.Analysed.Any()) return;
+        var report = Coach.Report(null);
+        var counts = LessonLibrary.MistakeCounts(report);
+        foreach (var l in LessonProgress.Recommend(_lessons, counts, Coach.Rating, Coach.LessonState))
+        {
+            var top = l.Leaks.Where(counts.ContainsKey).OrderByDescending(id => counts[id]).FirstOrDefault();
+            string why = top is null ? "" : $"{counts[top]} × {MistakeName(top)} in your games";
+            _forYou.Add((l, why));
+        }
+    }
+
+    private static string MistakeName(string id)
+    {
+        var leak = Leaks.FromId(id);
+        if (leak != Leak.None) return Leaks.Title(leak).ToLowerInvariant();
+        var parts = id.Split('-');
+        bool against = parts[^1] == "against";
+        string motif = string.Join(' ', parts[..^1]);
+        return against ? $"fell for a {motif}" : $"missed a {motif}";
+    }
+
+    private async Task Reload()
+    {
+        _loaded = false;
+        _lessons = await Library.IndexAsync();
+        _loaded = true;
+        Recommend();
+    }
+
+    private RenderFragment Tile(Lesson l, string? why) => __builder =>
+    {
+        var p = Coach.LessonState(l.Id);
+        <a class="lesson-tile band-@l.Band state-@p.State" href="@($"learn/{l.Id}")">
+            <span class="lesson-icon band-@l.Band">@LessonPage.Glyph(l.Icon)</span>
+            <span class="tile-body">
+                <span class="tile-title">@l.Title</span>
+                <span class="tile-hook">@l.Hook</span>
+                <span class="tile-meta">
+                    @if (why is { Length: > 0 }) { <span class="tile-why">@why</span> }
+                    else { <span>@Lesson.BandRanges[l.Band] · @l.Minutes min</span> }
+                    <span class="tile-state">@(p.State switch { "mastered" => "★ Mastered", "done" => "✓ Done", "started" => "Started", _ => "" })</span>
+                </span>
+            </span>
+        </a>
+    };
+
+}

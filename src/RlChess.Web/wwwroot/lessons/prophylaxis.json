@@ -1,0 +1,13 @@
+{
+  "id": "prophylaxis", "title": "Prophylaxis", "hook": "Ask what they want, then make it impossible.", "band": 4, "icon": "B", "minutes": 4,
+  "leaks": [], "themes": ["defensiveMove", "quietMove"],
+  "steps": [
+    { "kind": "explain", "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+      "text": "Prophylaxis means preventing the opponent's plan before it becomes a threat. Strong players ask, every move: if it were their turn, what would they do? If the answer is something annoying, a quiet move that takes it away is often the best move on the board, even when it looks passive. Making luft before the back rank becomes a problem is the simplest example.",
+      "arrows": ["h2h3b"] },
+    { "kind": "explain", "fen": "r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R1BQ1RK1 w - - 0 1",
+      "text": "In quiet positions, look for the opponent's best piece and its best square. If their knight wants b4 or e4, a pawn move like a3 can take that square away for good. One move spent on stopping their plan is usually better than one move spent on a plan of your own that doesn't do much.",
+      "marks": ["b4", "e4"] },
+    { "kind": "recap", "text": "Before choosing your move, ask: what would they play if it were their turn? If it's good for them, can you stop it cheaply? That one question is most of what separates 2000 from 1500." }
+  ]
+}

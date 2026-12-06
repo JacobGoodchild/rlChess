@@ -61,6 +61,37 @@ public static class MoveExplainer
         return head + " " + why + (best is not null && !named ? $" Best was {best}." : "");
     }
 
+    /// <summary>
+    /// For lessons: why the learner's move isn't the answer, in a sentence or two, without giving the answer
+    /// away. Says what goes wrong after THEIR move (what the opponent can take or do), when the detectors see it.
+    /// </summary>
+    public static string WhyNot(Position before, Move move, PositionEval eb, PositionEval? ea)
+    {
+        string san = Notation.ToSan(before, move);
+        var after = before.Clone();
+        after.MakeMove(move);
+        var r = MoveReview.Classify(before, move, eb, ea);
+        var d = Detector.Classify(before, move, eb, ea, r.Label);
+        string? reply = ea?.BestMove is Move bm && after.IsLegal(bm) ? Notation.ToSan(after, bm) : null;
+        switch (d.Cause)
+        {
+            case Leak.HungPiece or Leak.MissedThreat or Leak.TacticAgainst or Leak.LostMaterial or Leak.MatingAttack or Leak.PawnRace:
+                var f = new Finding { GameId = "", Played = san, Best = null, Label = r.Label, WinBefore = r.WinBefore, WinAfter = r.WinAfter, Detection = d };
+                return CoachText.Sentence(f, before, move, eb, ea).Replace(" was needed.", "").Replace(" Best was .", "");
+        }
+        if (eb.Score.Mate is int m && m > 0 && ea?.Score.Mate is not (< 0))
+            return $"{san} lets them off the hook: there's a forced mate here. Look at every check.";
+        if (r.Loss < GoodBelowForLessons)
+            return $"{san} is a reasonable move, but it isn't the point of this position. There's something stronger.";
+        if (r.WinAfter >= 60)
+            return $"{san} keeps an edge, but it misses the shot: there's a move that wins much more.";
+        return reply is null
+            ? $"{san} doesn't work: it gives away your advantage."
+            : $"{san} doesn't work: after {reply} you've lost your advantage.";
+    }
+
+    private const double GoodBelowForLessons = 5;
+
     /// <summary>When the detectors have no tactic to point at: what it did to the position, in words.</summary>
     private static string Plain(ReviewedMove r, string? best)
     {

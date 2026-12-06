@@ -1,0 +1,22 @@
+{
+  "id": "pins", "title": "Pins", "hook": "A piece that can't move is a piece you can win.", "band": 1, "icon": "B", "minutes": 6,
+  "leaks": ["pin-against", "pin-missed"], "themes": ["pin"],
+  "steps": [
+    { "kind": "explain", "fen": "r1bqkbnr/ppp2ppp/2np4/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 0 4",
+      "text": "A pin is a piece standing in front of something more valuable, on a line a bishop, rook or queen is attacking. Here the knight on c6 can't move at all, because the king is behind it. That's an absolute pin. If the piece behind is the queen instead, it's a relative pin: the piece can move, but it costs a lot.",
+      "arrows": ["b5e8r"], "marks": ["c6"] },
+    { "kind": "explain", "fen": "4k3/3q1ppp/8/8/8/2N5/5PPP/5BK1 w - - 0 1",
+      "text": "Two ways to win with a pin: pin something big to the king, or attack a pinned piece again, because it can't run away. Here the black queen and king stand on the same diagonal.",
+      "arrows": ["f1b5"], "marks": ["d7", "e8"] },
+    { "kind": "try", "text": "White to move. Win the queen.",
+      "moves": ["Bb5"],
+      "hint": "Put the bishop on the diagonal that runs through d7 to e8. Is that square defended?",
+      "why": "Bb5 pins the queen to the king. It can take the bishop, but the knight on c3 takes back: a queen for a bishop." },
+    { "kind": "try", "fen": "4k3/pp3ppp/2n5/1B6/P2P4/8/5PPP/6K1 w - - 0 1",
+      "text": "The knight on c6 is pinned to the king by the bishop on b5. Attack it again with something cheap.",
+      "moves": ["d5"],
+      "hint": "A pawn attacking a pinned piece is often decisive.",
+      "why": "d5 attacks the pinned knight. It can't move while the king is on e8, and even if the king steps away, it's White's turn again and dxc6 wins the piece." },
+    { "kind": "recap", "text": "When your king or queen is on a line with one of your pieces in front, ask: can a bishop, rook or queen land on that line? If you have such a pin, attack the pinned piece again, ideally with a pawn." }
+  ]
+}

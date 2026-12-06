@@ -1,0 +1,19 @@
+{
+  "id": "opening-principles", "title": "Opening principles", "hook": "Centre, develop, castle: and why the early queen backfires.", "band": 1, "icon": "P", "minutes": 6,
+  "leaks": ["opening-slip"], "themes": ["opening"],
+  "steps": [
+    { "kind": "explain", "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "text": "You don't need to memorise openings to play them well. Three ideas carry you a long way: put a pawn or two in the centre, bring out the knights and bishops (towards the centre, usually knights before bishops), and castle early so the king is safe and the rooks can join in.",
+      "marks": ["d4", "e4", "d5", "e5"] },
+    { "kind": "show", "text": "A model start. Both sides follow the principles.",
+      "moves": ["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "O-O", "Nf6"],
+      "notes": ["A centre pawn, opening lines for the queen and bishop.", "Black takes a share of the centre.", "A knight comes out and attacks e5.", "Developing and defending at the same time.", "The bishop aims at f7, the weakest square near Black's king.", "Black does the same.", "White's king is safe and the rook is ready to come to the centre.", "Developing with an attack on e4."] },
+    { "kind": "explain", "fen": "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3",
+      "text": "Bringing the queen out early breaks the rules, but it comes with a threat. Here White's queen and bishop both aim at f7: Qxf7 would be mate. Black must answer the threat first, and then develop with tempo by attacking the queen.",
+      "arrows": ["h5f7r", "c4f7r"], "marks": ["f7!"] },
+    { "kind": "try", "text": "Black to move. Stop the mate threat.", "moves": ["g6"], "accept": ["Qe7", "Qf6", "Nh6"],
+      "hint": "Block the queen, or defend f7 a second time.",
+      "why": "g6 blocks the queen and attacks it, so Black gains time. Qe7 or Qf6 also defend f7. Natural-looking moves like Nf6?? lose at once to Qxf7#." },
+    { "kind": "recap", "text": "In the first ten moves: centre pawns, knights and bishops out, castle, and don't move the same piece twice without a reason. When their queen comes out early, defend the threat, then chase it with your developing moves." }
+  ]
+}

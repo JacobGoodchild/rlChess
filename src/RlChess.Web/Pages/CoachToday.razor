@@ -3,6 +3,7 @@
 @using RlChess.Web.Game
 @implements IAsyncDisposable
 @inject CoachSession Coach
+@inject LessonLibrary Library
 @inject AppState State
 @inject Prefs Prefs
 @inject NavigationManager Nav
@@ -123,6 +124,10 @@
                         <div class="step-type">
                             <b>@Leaks.Title(step.Source.Cause)@(step.Source.Detection.Motif != Motif.None ? $" · {Tactics.Name(step.Source.Detection.Motif)}" : "")</b>
                             <span>@LeakAdvice.Habit(step.Source.Cause)</span>
+                            @if (LessonFor(step.Source) is { } lesson)
+                            {
+                                <a class="leak-lesson" href="@($"learn/{lesson.Id}")">Learn this pattern: @lesson.Title →</a>
+                            }
                         </div>
                         <div class="control-row">
                             <button class="btn primary" @onclick="Next" title="Shortcut: Enter">@(_index + 1 < _steps.Count ? "Next" : "Finish")</button>
@@ -167,8 +172,15 @@
     private Color? MovableColor => _status == Status.Trying && !_finished && _steps.Count > 0 && _pendingPromotion is null ? _orientation : null;
     private int CheckSquare => _pos.IsInCheck ? _pos.KingSquare(_pos.SideToMove) : -1;
 
+    private List<RlChess.Engine.Lessons.Lesson> _lessons = new();
+
+    private RlChess.Engine.Lessons.Lesson? LessonFor(Finding f) =>
+        (f.Detection.Motif != Motif.None ? _lessons.FirstOrDefault(l => l.Leaks.Contains(Leaks.MotifId(f.Detection.Motif, f.Cause != Leak.MissedTactic))) : null)
+        ?? _lessons.FirstOrDefault(l => l.Leaks.Contains(Leaks.Id(f.Cause)));
+
     protected override async Task OnInitializedAsync()
     {
+        _lessons = await Library.IndexAsync();
         await Prefs.LoadAsync();
         await Coach.LoadAsync();
         TimeClass? only = Enum.TryParse<TimeClass>(new Uri(Nav.Uri).Query.Replace("?class=", ""), out var c) ? c : null;

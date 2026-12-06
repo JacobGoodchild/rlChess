@@ -1,0 +1,14 @@
+{
+  "id": "missed-threats", "title": "What did their move threaten?", "hook": "The question that saves the most games.", "band": 2, "icon": "K", "minutes": 5,
+  "leaks": ["missed-threat"], "themes": ["defensiveMove"],
+  "steps": [
+    { "kind": "explain", "fen": "5rk1/5ppp/3b4/8/7q/8/PPPN1PPP/2BQ1RK1 w - - 0 1",
+      "text": "Most lost games don't start with a bad plan. They start with a reply to the opponent's move that ignores what that move was for. Black has just played Qh4. Before thinking about your own ideas, ask: what does it attack, and what does it threaten next move?",
+      "arrows": ["h4h2r", "d6h2r"], "marks": ["h2!"] },
+    { "kind": "try", "text": "Black threatens Qxh2 mate (the bishop on d6 backs the queen up). White to move: stop it.",
+      "moves": ["Nf3"], "accept": ["g3", "h3", "f4"],
+      "hint": "Block the bishop's diagonal, give h2 another defender, or chase the queen.",
+      "why": "Nf3 attacks the queen and guards h2 at the same time. Moves like g3 or f4 (blocking the bishop) also work. What loses is any move that ignores the threat." },
+    { "kind": "recap", "text": "Every time your opponent moves, ask three things before you choose: What does it attack now? What can it capture or check next move? Did it uncover a line for another piece? Only then think about your own plan." }
+  ]
+}

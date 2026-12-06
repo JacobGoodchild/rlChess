@@ -1,0 +1,19 @@
+{
+  "id": "rook-endgames", "title": "Rook endings: Lucena and Philidor", "hook": "The two positions every club player should know.", "band": 3, "icon": "R", "minutes": 7,
+  "leaks": ["endgame"], "themes": ["rookEndgame"],
+  "steps": [
+    { "kind": "explain", "fen": "1K6/1P2k3/8/8/8/8/r7/3R4 w - - 0 1",
+      "text": "The Lucena position: your pawn is on the 7th rank, your king in front of it, and their king is cut off. The plan is called 'building a bridge'. Bring your rook to the 4th rank, then walk the king out. When their rook gives checks from the side, your rook steps in to block them.",
+      "arrows": ["d1d4b"], "marks": ["b8", "b7"] },
+    { "kind": "show", "text": "Watch the bridge being built.",
+      "moves": ["Rd4", "Ra1", "Kc7", "Rc1+", "Kb6", "Rb1+", "Kc6", "Rc1+", "Kb5", "Rb1+", "Rb4"],
+      "notes": ["The rook goes to the 4th rank: this is the 'bridge'.", "Black waits, ready to check.", "The king steps out.", "Check from the side.", "The king walks towards the rook.", "Another check.", "And again towards the rook.", "Check.", "Now the king is on the 5th rank, next to the bridge.", "Last check.", "The rook blocks. No more checks: the pawn will queen."] },
+    { "kind": "explain", "fen": "4k3/7R/r7/3KP3/8/8/8/8 b - - 0 1",
+      "text": "The Philidor position is the defender's answer. Keep your rook on your 3rd rank (here the 6th rank for Black) so the white king can't come forward. Only when the pawn advances to that rank do you drop the rook to the back and check from behind: the king then has nowhere to hide.",
+      "arrows": ["a6h6b"], "marks": ["e6"] },
+    { "kind": "show", "text": "How the draw works.",
+      "moves": ["Rb6", "e6", "Rb1", "Kd6", "Rd1+", "Ke5", "Re1+"],
+      "notes": ["Waiting on the 6th rank: the white king can't advance.", "White pushes the pawn, so the king loses its shelter.", "Now the rook drops to the back.", "", "Checks from behind start.", "", "And they never stop. Draw."] },
+    { "kind": "recap", "text": "Attacking: pawn on the 7th, king in front, rook to the 4th rank to build the bridge. Defending: rook on your 3rd rank until the pawn comes forward, then checks from behind." }
+  ]
+}

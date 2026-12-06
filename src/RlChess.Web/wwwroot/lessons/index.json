@@ -1,0 +1,18 @@
+[
+  { "id": "pieces", "title": "How the pieces move", "hook": "Every piece, its moves, and what it's worth.", "band": 0, "icon": "P", "minutes": 6, "leaks": [], "themes": [] },
+  { "id": "checkmate", "title": "Check, mate and stalemate", "hook": "How games end, and the one mistake that turns a win into a draw.", "band": 0, "icon": "Q", "minutes": 5, "leaks": [], "themes": ["mateIn1"] },
+  { "id": "forks", "title": "Forks", "hook": "One piece, two targets: they can only save one.", "band": 1, "icon": "N", "minutes": 6, "leaks": ["fork-against", "fork-missed"], "themes": ["fork"] },
+  { "id": "pins", "title": "Pins", "hook": "A piece that can't move is a piece you can win.", "band": 1, "icon": "B", "minutes": 6, "leaks": ["pin-against", "pin-missed"], "themes": ["pin"] },
+  { "id": "skewers", "title": "Skewers", "hook": "A pin in reverse: the big piece moves, the one behind falls.", "band": 1, "icon": "R", "minutes": 4, "leaks": ["skewer-against", "skewer-missed"], "themes": ["skewer"] },
+  { "id": "opening-principles", "title": "Opening principles", "hook": "Centre, develop, castle: and why the early queen backfires.", "band": 1, "icon": "P", "minutes": 6, "leaks": ["opening-slip"], "themes": ["opening"] },
+  { "id": "blunder-check", "title": "The blunder check", "hook": "Ten seconds before every move that save whole games.", "band": 2, "icon": "K", "minutes": 7, "leaks": ["hung-piece", "missed-threat", "lost-material"], "themes": ["hangingPiece"] },
+  { "id": "missed-threats", "title": "What did their move threaten?", "hook": "The question that saves the most games.", "band": 2, "icon": "K", "minutes": 5, "leaks": ["missed-threat"], "themes": ["defensiveMove"] },
+  { "id": "discovered", "title": "Discovered attacks", "hook": "Move one piece, attack with the one behind it.", "band": 2, "icon": "B", "minutes": 5, "leaks": ["discovered-attack-against", "discovered-attack-missed"], "themes": ["discoveredAttack"] },
+  { "id": "remove-defender", "title": "Remove the defender", "hook": "If one piece holds everything together, take it.", "band": 2, "icon": "Q", "minutes": 5, "leaks": ["tactic-against", "missed-tactic", "lost-material"], "themes": ["capturingDefender", "deflection"] },
+  { "id": "back-rank", "title": "Back-rank danger", "hook": "Your castled king's pawns can become its prison.", "band": 2, "icon": "R", "minutes": 5, "leaks": ["back-rank-mate-against", "back-rank-mate-missed", "mating-attack"], "themes": ["backRankMate"] },
+  { "id": "converting", "title": "Converting a winning position", "hook": "Up material? Trade pieces, not pawns, and take no risks.", "band": 2, "icon": "R", "minutes": 5, "leaks": ["threw-win"], "themes": ["endgame"] },
+  { "id": "king-pawn", "title": "King and pawn endings", "hook": "The opposition: when standing still wins.", "band": 2, "icon": "K", "minutes": 6, "leaks": ["endgame", "threw-win"], "themes": ["pawnEndgame"] },
+  { "id": "calculation", "title": "Checks, captures, threats", "hook": "Look at the forcing moves first. Every time.", "band": 3, "icon": "N", "minutes": 6, "leaks": ["missed-tactic", "lost-material", "tactic-against"], "themes": ["smotheredMate", "sacrifice"] },
+  { "id": "rook-endgames", "title": "Rook endings: Lucena and Philidor", "hook": "The two positions every club player should know.", "band": 3, "icon": "R", "minutes": 7, "leaks": ["endgame"], "themes": ["rookEndgame"] },
+  { "id": "prophylaxis", "title": "Prophylaxis", "hook": "Ask what they want, then make it impossible.", "band": 4, "icon": "B", "minutes": 4, "leaks": [], "themes": ["defensiveMove", "quietMove"] }
+]

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
 using Microsoft.JSInterop;
+using RlChess.Engine.Lessons;
 using RlChess.Engine;
 using RlChess.Engine.Coach;
 
@@ -118,6 +119,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         LastPracticeDay = DateOnly.TryParse(await db.InvokeAsync<string?>("get", "meta", "lastDay"), System.Globalization.CultureInfo.InvariantCulture, out var lpd) ? lpd : null;
         PracticeStreak = int.TryParse(await db.InvokeAsync<string?>("get", "meta", "dayStreak"), out var ps) ? ps : 0;
         _seen = ((await db.InvokeAsync<string?>("get", "meta", "seen")) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+        _lessons = LessonProgress.Parse(await db.InvokeAsync<string?>("get", "meta", "lessons"));
 
         var games = await All("games");
         for (int i = 0; i < games.Keys.Length; i++)
@@ -241,7 +243,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         }
         Pause();
         _generation++;
-        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _inProgress.Clear(); _toBuild.Clear();
+        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _lessons.Clear(); _inProgress.Clear(); _toBuild.Clear();
         LastSync = null; SyncMessage = SyncError = null; NewGames = 0; MaxGames = DefaultMaxGames;
         LastPracticeDay = null; PracticeStreak = 0;
         PausedByUser = false; // a pause was for the other player
@@ -627,6 +629,23 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     public const int TodayMistakes = 5, TodayPuzzles = 12;
 
     /// <summary>Marks today's practice done; returns the run of days in a row (today included).</summary>
+    // ================================================================== lessons
+
+    private Dictionary<string, LessonProgress> _lessons = new();
+
+    /// <summary>Lesson progress for the current player (or this browser, when there's no Coach player).</summary>
+    public LessonProgress LessonState(string id) => _lessons.GetValueOrDefault(id) ?? new LessonProgress();
+
+    public async Task SaveLesson(string id, LessonProgress progress)
+    {
+        _lessons[id] = progress;
+        await (await Db()).InvokeVoidAsync("put", "meta", "lessons", LessonProgress.Write(_lessons));
+        Changed();
+    }
+
+    /// <summary>The player's rating (latest game, any time control), or null without games.</summary>
+    public int? Rating => Games.OrderByDescending(g => g.EndUtc).Select(g => (int?)g.MyRating).FirstOrDefault(r => r > 0);
+
     public async Task<int> FinishDay()
     {
         var today = DateOnly.FromDateTime(DateTime.Now);

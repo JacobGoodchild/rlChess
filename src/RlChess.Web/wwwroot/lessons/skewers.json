@@ -1,0 +1,19 @@
+{
+  "id": "skewers", "title": "Skewers", "hook": "A pin in reverse: the big piece moves, the one behind falls.", "band": 1, "icon": "R", "minutes": 4,
+  "leaks": ["skewer-against", "skewer-missed"], "themes": ["skewer"],
+  "steps": [
+    { "kind": "explain", "fen": "6q1/8/8/3k4/8/8/5PPP/3B2K1 w - - 0 1",
+      "text": "A skewer attacks a valuable piece that has something else behind it on the same line. When the front piece moves out of the way, the piece behind it is captured. With the king in front it's even better, because check has to be answered.",
+      "arrows": ["d1b3", "b3g8r"], "marks": ["d5", "g8"] },
+    { "kind": "try", "text": "White to move. Win the queen.",
+      "moves": ["Bb3+", "Kc6", "Bxg8"],
+      "hint": "Check the king along the diagonal that ends on g8.",
+      "why": "Bb3+ checks the king along the a2–g8 diagonal. The king must step off it, and the queen behind is taken." },
+    { "kind": "try", "fen": "3r4/ppp5/8/8/3k4/8/5PPP/R5K1 w - - 0 1",
+      "text": "Rooks skewer along files and ranks. White to move.",
+      "moves": ["Rd1+", "Kc5", "Rxd8"],
+      "hint": "The black king and rook are on the same file.",
+      "why": "Rd1+ checks along the d-file. When the king moves aside, the rook on d8 is undefended and falls." },
+    { "kind": "recap", "text": "Kings and queens on the same line as another piece are skewer targets. Keep them off open lines your opponent's rooks, bishops and queen can reach, especially in endgames." }
+  ]
+}

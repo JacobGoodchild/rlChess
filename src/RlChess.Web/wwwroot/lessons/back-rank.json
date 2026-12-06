@@ -1,0 +1,22 @@
+{
+  "id": "back-rank", "title": "Back-rank danger", "hook": "Your castled king's pawns can become its prison.", "band": 2, "icon": "R", "minutes": 5,
+  "leaks": ["back-rank-mate-against", "back-rank-mate-missed", "mating-attack"], "themes": ["backRankMate"],
+  "steps": [
+    { "kind": "explain", "fen": "6k1/5ppp/8/8/8/8/1q3PPP/3R2K1 w - - 0 1",
+      "text": "After castling, the king sits behind three pawns. That's safe until a rook or queen reaches the back rank: then the king has nowhere to go, and it's mate. Black's back rank has no defender here.",
+      "marks": ["f7", "g7", "h7", "d8"] },
+    { "kind": "try", "text": "White to move. Finish it.", "moves": ["Rd8#"], "mate": true,
+      "hint": "Which rank can't the black king leave?",
+      "why": "Rd8 is mate: the king's own pawns block every escape square." },
+    { "kind": "explain", "fen": "2r3k1/5ppp/1q6/8/8/8/4RPPP/4R1K1 w - - 0 1",
+      "text": "When the back rank has one defender, overload it. If you can check twice on the back rank and they can only answer once, the second check mates.",
+      "arrows": ["e2e8", "c8e8r"] },
+    { "kind": "try", "text": "White to move. Mate in two.", "moves": ["Re8+", "Rxe8", "Rxe8#"], "mate": true,
+      "hint": "Give up the first rook to drag the defender away.",
+      "why": "Re8+ forces Rxe8, and the second rook takes back with mate. The rook on c8 could only cover the back rank once." },
+    { "kind": "explain", "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+      "text": "The cure is cheap: when nothing is happening, give your king an escape square (often called luft) by pushing a pawn in front of it, like h3 (or h6 for Black). Do it before the danger, not during it.",
+      "arrows": ["h2h3b"] },
+    { "kind": "recap", "text": "If all three pawns in front of your castled king are still at home and rooks are coming off, spend one quiet move on h3 (or g3). One tempo now beats losing to a single check later." }
+  ]
+}

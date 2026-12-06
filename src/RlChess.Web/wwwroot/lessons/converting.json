@@ -1,0 +1,15 @@
+{
+  "id": "converting", "title": "Converting a winning position", "hook": "Up material? Trade pieces, not pawns, and take no risks.", "band": 2, "icon": "R", "minutes": 5,
+  "leaks": ["threw-win"], "themes": ["endgame"],
+  "steps": [
+    { "kind": "explain", "fen": "3r4/4kppp/8/8/8/8/P4PPP/3R2K1 w - - 0 1",
+      "text": "Being a piece or a pawn up only matters if you get to the end with it. The simple rule: when you're ahead, trade pieces (each trade makes your extra material count for more), keep your pawns, and never allow counterplay you don't need. When you're behind, do the opposite: keep pieces on and make it messy." },
+    { "kind": "try", "text": "White is a pawn up. Simplify.", "moves": ["Rxd8"],
+      "hint": "With rooks gone, can Black stop the a-pawn?",
+      "why": "After Rxd8 Kxd8 it's a king and pawn ending where White's extra a-pawn is far from the black king. Black's king must chase it, and White's king eats the kingside pawns. Keeping rooks on gives Black chances." },
+    { "kind": "explain", "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+      "text": "Before you go for the win, check your own king. Back-rank mates and stray checks are how winning positions get thrown away. A quiet h3 (luft) often comes first.",
+      "arrows": ["h2h3b"] },
+    { "kind": "recap", "text": "Ahead: trade pieces, keep pawns, make luft, go slowly. Behind: avoid trades and look for complications. Throwing away a win is almost always rushing, not bad luck." }
+  ]
+}

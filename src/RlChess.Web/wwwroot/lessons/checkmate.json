@@ -1,0 +1,19 @@
+{
+  "id": "checkmate", "title": "Check, mate and stalemate", "hook": "How games end, and the one mistake that turns a win into a draw.", "band": 0, "icon": "Q", "minutes": 5,
+  "leaks": [], "themes": ["mateIn1"],
+  "steps": [
+    { "kind": "explain", "fen": "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1",
+      "text": "Check means the king is attacked. The player in check must get out of it: move the king, block the attack, or capture the attacker. Checkmate is a check with no way out. That ends the game.",
+      "marks": ["g8"] },
+    { "kind": "try", "text": "White to move. Give checkmate.", "moves": ["Ra8#"], "mate": true,
+      "hint": "The black king's own pawns stop it from moving forward.",
+      "why": "Ra8 is check, the king can't step forward (its own pawns), nothing can block or capture. Checkmate." },
+    { "kind": "explain", "fen": "k7/8/1K6/8/8/8/7Q/8 w - - 0 1",
+      "text": "Stalemate is the trap: if the side to move is NOT in check but has no legal move, the game is a draw. With a queen against a lone king it's easy to take every square away without giving check. Here, Qc7 would be stalemate: the black king isn't attacked, but every square around it is.",
+      "marks": ["c7!"] },
+    { "kind": "try", "text": "White to move. Checkmate in one (careful: not stalemate).", "moves": ["Qh8#"], "mate": true,
+      "hint": "Check the king along the back rank. Your own king covers a7 and b7.",
+      "why": "Qh8 gives check along the 8th rank, and the white king covers a7 and b7. Checkmate, not stalemate, because it's check." },
+    { "kind": "recap", "text": "When you're winning easily, slow down near the end: before each move, ask 'does their king still have a legal move?' If the answer is no and it isn't check, that's stalemate, and a draw." }
+  ]
+}

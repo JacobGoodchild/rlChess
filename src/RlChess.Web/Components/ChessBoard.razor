@@ -26,12 +26,40 @@
             <div class="hl selected @(PremoveDests ? "pre" : "")" style="@Pos(Selected)"></div>
         }
 
+        @if (Marks is not null)
+        {
+            foreach (var (sq, danger) in Marks)
+            {
+                <div class="hl mark @(danger ? "danger" : "")" style="@Pos(sq)"></div>
+            }
+        }
+
         @foreach (var p in Pieces)
         {
             <div @key="p.Id"
                  class="piece @PieceClass(p.Piece) @(EditMode || MovableColor is Color mc && p.Piece.Color() == mc ? "mine" : "")"
                  data-sq="@p.Square"
                  style="@Pos(p.Square)"></div>
+        }
+
+        @if (Arrows is { Count: > 0 })
+        {
+            <svg class="board-arrows" viewBox="0 0 8 8" aria-hidden="true">
+                <defs>
+                    @foreach (var c in "grby")
+                    {
+                        <marker id="ah-@c" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="2.6" markerHeight="2.6" orient="auto"><path d="M0 0 10 5 0 10z" class="arrow-@c" /></marker>
+                    }
+                </defs>
+                @foreach (var a in Arrows)
+                {
+                    var (x1, y1) = Centre(a.From);
+                    var (x2, y2) = Centre(a.To);
+                    double dx = x2 - x1, dy = y2 - y1, len = Math.Sqrt(dx * dx + dy * dy);
+                    double ex = x2 - dx / len * 0.32, ey = y2 - dy / len * 0.32;
+                    <line x1="@F(x1)" y1="@F(y1)" x2="@F(ex)" y2="@F(ey)" class="arrow-@a.Colour" marker-end="url(#ah-@a.Colour)" />
+                }
+            </svg>
         }
 
         @if (BadgeSquare >= 0 && BadgeLabel != MoveLabel.None)
@@ -118,6 +146,10 @@
     [Parameter] public EventCallback<int> OnHoverCallback { get; set; }
     /// <summary>Game review: a label shown in the corner of a square (the last move's destination).</summary>
     [Parameter] public int BadgeSquare { get; set; } = -1;
+    /// <summary>Arrows to draw (lessons).</summary>
+    [Parameter] public IReadOnlyList<RlChess.Engine.Lessons.Arrow>? Arrows { get; set; }
+    /// <summary>Highlighted squares (lessons); danger ones are red.</summary>
+    [Parameter] public IReadOnlyList<(int Square, bool Danger)>? Marks { get; set; }
     [Parameter] public MoveLabel BadgeLabel { get; set; }
     /// <summary>Board editor: every piece can be dragged, including off the board.</summary>
     [Parameter] public bool EditMode { get; set; }
@@ -145,6 +177,16 @@
         int y = Orientation == Color.White ? 7 - rank : rank;
         return (y == 0 ? "top " : "") + (x == 7 ? "right" : "");
     }
+
+    private (double X, double Y) Centre(int sq)
+    {
+        int file = Square.File(sq), rank = Square.Rank(sq);
+        int x = Orientation == Color.White ? file : 7 - file;
+        int y = Orientation == Color.White ? 7 - rank : rank;
+        return (x + 0.5, y + 0.5);
+    }
+
+    private static string F(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     public static string PieceClass(Piece p) =>
         (p.Color() == Color.White ? "w" : "b") + p.Type().ToLetter();

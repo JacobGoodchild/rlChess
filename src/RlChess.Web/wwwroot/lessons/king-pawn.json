@@ -1,0 +1,15 @@
+{
+  "id": "king-pawn", "title": "King and pawn endings", "hook": "The opposition: when standing still wins.", "band": 2, "icon": "K", "minutes": 6,
+  "leaks": ["endgame", "threw-win"], "themes": ["pawnEndgame"],
+  "steps": [
+    { "kind": "explain", "fen": "8/8/4k3/8/4K3/8/4P3/8 w - - 0 1",
+      "text": "In king and pawn endings, the kings fight over squares. When the kings stand face to face with one square between them, the side that does NOT have to move holds 'the opposition': the other king must give way. Here it's White to move, so right now White would have to give way.",
+      "arrows": ["e4e6b"], "marks": ["e5"] },
+    { "kind": "explain", "text": "The trick: White's pawn is still far back, so it can spend a move. A pawn move hands the move to Black, and now Black is the one who must give way. That's why you should keep pawn moves in reserve in pawn endings." },
+    { "kind": "try", "text": "White to move. Find a winning move (more than one works).",
+      "moves": ["e3"], "accept": ["Kf4", "Kd4"],
+      "hint": "If you stay face to face, it's Black who must step aside. How can White pass the move?",
+      "why": "e3 passes the move: now Black must step aside and the white king marches forward ahead of its pawn. Kd4 and Kf4 (outflanking) win too. King moves backwards like Kd3 throw the win away." },
+    { "kind": "recap", "text": "In pawn endings, get your king in front of your pawn, and when kings face each other, try to make it their turn. Keep a spare pawn move in reserve for exactly that moment." }
+  ]
+}

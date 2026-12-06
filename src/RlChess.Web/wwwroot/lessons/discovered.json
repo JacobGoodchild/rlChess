@@ -1,0 +1,14 @@
+{
+  "id": "discovered", "title": "Discovered attacks", "hook": "Move one piece, attack with the one behind it.", "band": 2, "icon": "B", "minutes": 5,
+  "leaks": ["discovered-attack-against", "discovered-attack-missed"], "themes": ["discoveredAttack"],
+  "steps": [
+    { "kind": "explain", "fen": "4k3/5ppp/8/q3N3/8/8/4RPPP/6K1 w - - 0 1",
+      "text": "A discovered attack happens when a piece moves out of the way of a rook, bishop or queen behind it. Now two pieces attack at once: the one that moved, and the one it uncovered. If the uncovered piece gives check (a discovered check), the moving piece can go almost anywhere and attack anything.",
+      "arrows": ["e2e8r"], "marks": ["e5"] },
+    { "kind": "try", "text": "White to move. The knight is blocking the rook's check. Win the queen.",
+      "moves": ["Nc6+", "Kf8", "Nxa5"], "accept": ["Nc4+"],
+      "hint": "Move the knight with check from the rook, to a square that attacks a5.",
+      "why": "The knight jumps away and the rook gives check. Black must answer the check, and then the knight takes the queen." },
+    { "kind": "recap", "text": "When your opponent's rook, bishop or queen points at your king or queen with only one of their own pieces in between, that piece is loaded: any move it makes fires the attack. Get off that line early." }
+  ]
+}

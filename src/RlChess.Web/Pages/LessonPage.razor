@@ -1,0 +1,864 @@
+@page "/learn/{Id}"
+@using RlChess.Engine.Coach
+@using RlChess.Engine.Lessons
+@using RlChess.Web.Game
+@implements IAsyncDisposable
+@inject LessonLibrary Library
+@inject CoachSession Coach
+@inject Prefs Prefs
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@(_lesson?.Title ?? "Lesson") · Learn · rlChess</PageTitle>
+
+<TopBar />
+
+<main class="game lesson-page" @onkeydown="OnKey" tabindex="0" @ref="_root">
+    <section class="board-col">
+        <ChessBoard Pieces="_tracker.Pieces"
+                    Orientation="_orientation"
+                    LastMove="_lastMove"
+                    CheckSquare="CheckSquare"
+                    Selected="_selected"
+                    Dests="_dests"
+                    MovableColor="MovableColor"
+                    Animate="true"
+                    PositionKey="_positionKey"
+                    PromotionSquare="@(_pendingPromotion?.To ?? -1)"
+                    PromotionColor="_pos.SideToMove"
+                    OnPromotion="OnPromotion"
+                    BadgeSquare="_badgeSquare"
+                    BadgeLabel="_badge"
+                    Arrows="ShownArrows"
+                    Marks="ShownMarks"
+                    OnSquareDownCallback="OnSquareDown"
+                    OnSquareUpCallback="OnSquareUp" />
+    </section>
+
+    <aside class="side">
+        <div class="panel today-panel lesson-panel">
+            <div class="today-top">
+                <button class="text-btn" @onclick="Back" title="All lessons (Esc)">← Lessons</button>
+                @if (_lesson is not null && _phase == Phase.Steps)
+                {
+                    <span class="step-count">Step @(_index + 1) of @_lesson.Steps.Count</span>
+                }
+                else if (_phase == Phase.Exercises && _exercises.Count > 0)
+                {
+                    <span class="step-count">Exercise @(_exIndex + 1) of @_exercises.Count</span>
+                }
+            </div>
+
+            @if (_lesson is null)
+            {
+                @if (_missing) { <h2>Lesson not found</h2><p class="note">It may have been renamed. <a href="learn">Back to all lessons</a>.</p> }
+                else { <div class="skeleton-lines"><i></i><i></i><i></i></div> }
+            }
+            else
+            {
+                <div class="lesson-head">
+                    <span class="lesson-icon band-@_lesson.Band">@Glyph(_lesson.Icon)</span>
+                    <div>
+                        <h1>@_lesson.Title</h1>
+                        <div class="lesson-band">@Lesson.BandNames[_lesson.Band] · @Lesson.BandRanges[_lesson.Band]</div>
+                    </div>
+                </div>
+
+                @if (_phase == Phase.Steps)
+                {
+                    <div class="step-dots" aria-hidden="true">
+                        @for (int i = 0; i < _lesson.Steps.Count; i++)
+                        {
+                            <i class="@(i == _index ? "now" : i < _index ? "ok" : "") @(_lesson.Steps[i].Kind == StepKind.Try ? "puzzle" : "")"></i>
+                        }
+                    </div>
+                    @StepBody()
+                }
+                else if (_phase == Phase.Exercises)
+                {
+                    @ExerciseBody()
+                }
+                else
+                {
+                    @FinishBody()
+                }
+            }
+        </div>
+    </aside>
+</main>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+
+    private enum Phase { Steps, Exercises, Finished }
+    private enum TryState { Trying, Checking, Missed, Solved, Shown }
+
+    private Lesson? _lesson;
+    private bool _missing;
+    private List<Position> _starts = new();
+    private Phase _phase;
+    private int _index;
+    private ElementReference _root;
+
+    // board
+    private readonly PieceTracker _tracker = new();
+    private Position _pos = new();
+    private Color _orientation = Color.White;
+    private Move? _lastMove;
+    private int _selected = -1;
+    private HashSet<int>? _dests;
+    private bool _clickedSelected;
+    private (int From, int To)? _pendingPromotion;
+    private int _positionKey;
+    private int _badgeSquare = -1;
+    private MoveLabel _badge;
+    private List<Arrow> _extraArrows = new();
+
+    // show / try state
+    private int _ply;                 // moves of the step played so far
+    private TryState _try;
+    private int _misses;
+    private string? _say;             // the coach's words for the current try
+    private string _sayKind = "";     // ok / miss / info
+    private bool _altFinish;          // solved with an accepted alternative (the scripted line stops there)
+    private StockfishEngine? _engine;
+    private readonly Dictionary<string, PositionEval> _evals = new();
+    private int _generation;
+
+    private LessonStep? Step => _lesson is { } l && _phase == Phase.Steps && _index < l.Steps.Count ? l.Steps[_index] : null;
+
+    private Color? MovableColor =>
+        _pendingPromotion is null && (
+            (_phase == Phase.Steps && Step is { Kind: StepKind.Try } && _try == TryState.Trying) ||
+            (_phase == Phase.Exercises && _exState == TryState.Trying && _exReady))
+        ? _pos.SideToMove : null;
+
+    private int CheckSquare => _pos.IsInCheck ? _pos.KingSquare(_pos.SideToMove) : -1;
+
+    /// <summary>The step's own arrows and marks show while the board is at the step's starting position.</summary>
+    private bool AtStepStart => _phase == Phase.Steps && _ply == 0 && Step is not null;
+
+    private IReadOnlyList<Arrow>? ShownArrows
+    {
+        get
+        {
+            var list = new List<Arrow>(_extraArrows);
+            if (AtStepStart) foreach (var a in Step!.Arrows) if (Arrow.TryParse(a, out var ar)) list.Add(ar);
+            return list;
+        }
+    }
+
+    private IReadOnlyList<(int, bool)>? ShownMarks =>
+        AtStepStart ? Step!.Marks.Select(m => (Square.Parse(m.TrimEnd('!')), m.EndsWith('!'))).Where(x => x.Item1 >= 0).ToList() : null;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await Prefs.LoadAsync();
+        _ = Coach.LoadAsync();
+        _lesson = await Library.GetAsync(Id);
+        _missing = _lesson is null;
+        if (_lesson is null) return;
+        _starts = _lesson.StartPositions();
+        _phase = Phase.Steps;
+        _index = 0;
+        await LoadStep();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (first) { try { await _root.FocusAsync(); } catch (JSException) { } }
+    }
+
+    // ================================================================== steps
+
+    private Task LoadStep()
+    {
+        var s = Step!;
+        _generation++;
+        _ply = 0;
+        _try = TryState.Trying;
+        _misses = 0;
+        _say = null;
+        _altFinish = false;
+        _extraArrows.Clear();
+        _badgeSquare = -1;
+        ClearSelection();
+        var start = _starts[_index];
+        if (s.Orient is "white") _orientation = Color.White;
+        else if (s.Orient is "black") _orientation = Color.Black;
+        else if (s.Fen is not null || s.Kind == StepKind.Try) _orientation = start.SideToMove;
+        SetPosition(start, null);
+        return Task.CompletedTask;
+    }
+
+    private void SetPosition(Position p, Move? last)
+    {
+        _pos = p.Clone();
+        _tracker.Reset(_pos);
+        _lastMove = last;
+        _positionKey++;
+    }
+
+    private async Task Next()
+    {
+        if (_lesson is null || _phase != Phase.Steps) return;
+        var s = Step!;
+        if (s.Kind == StepKind.Show && _ply < s.Moves.Count) { await ShowForward(); return; }
+        if (s.Kind == StepKind.Try && _try is TryState.Trying or TryState.Checking or TryState.Missed) return;
+        if (_index + 1 < _lesson.Steps.Count) { _index++; await LoadStep(); return; }
+        await FinishSteps();
+    }
+
+    private async Task Previous()
+    {
+        if (_lesson is null || _phase != Phase.Steps) return;
+        var s = Step!;
+        if (s.Kind == StepKind.Show && _ply > 0) { ShowTo(_ply - 1); return; }
+        if (_index > 0) { _index--; await LoadStep(); }
+    }
+
+    private async Task ShowForward()
+    {
+        var s = Step!;
+        if (_ply >= s.Moves.Count) return;
+        var before = _pos.Clone();
+        if (!Notation.TryParseSan(before, s.Moves[_ply], out var m)) return;
+        Play(before, m);
+        _ply++;
+        await Sound(before, m);
+    }
+
+    private void ShowTo(int ply)
+    {
+        var s = Step!;
+        var p = _starts[_index].Clone();
+        Move? last = null;
+        for (int i = 0; i < ply; i++)
+        {
+            if (!Notation.TryParseSan(p, s.Moves[i], out var m)) break;
+            p.MakeMove(m);
+            last = m;
+        }
+        _ply = ply;
+        SetPosition(p, last);
+    }
+
+    private async Task FinishSteps()
+    {
+        _phase = Phase.Finished;
+        var prog = Coach.LessonState(_lesson!.Id);
+        if (!prog.Done) await Coach.SaveLesson(_lesson.Id, prog with { Done = true, Last = DateTime.UtcNow });
+        else await Coach.SaveLesson(_lesson.Id, prog with { Last = DateTime.UtcNow });
+        _extraArrows.Clear();
+        _badgeSquare = -1;
+        await Prefs.PlaySound("gameover");
+        await PrepareExercises();
+    }
+
+    // ================================================================== "you try"
+
+    private async Task OnLearnerMove(Move move)
+    {
+        if (_phase == Phase.Exercises) { await OnExerciseMove(move); return; }
+        var s = Step!;
+        int gen = _generation;
+        var before = _pos.Clone();
+        string san = Notation.ToSan(before, move);
+        var after = before.Clone();
+        after.MakeMove(move);
+        string expected = s.Moves[_ply].TrimEnd('!', '?');
+        bool alt = _ply == 0 && s.Accept.Contains(san);
+        bool ok = san == expected || alt || (after.IsCheckmate && (s.Mate || _ply == s.Moves.Count - 1));
+        _extraArrows.Clear();
+        Play(before, move);
+        await Sound(before, move);
+
+        if (ok)
+        {
+            _badgeSquare = move.To;
+            _badge = MoveLabel.Best;
+            if (alt && san != expected) _altFinish = true;
+            _ply++;
+            if (_ply < s.Moves.Count && !_altFinish && !after.IsCheckmate)
+            {
+                _say = "Right. Keep going.";
+                _sayKind = "ok";
+                StateHasChanged();
+                await Task.Delay(550);
+                if (gen != _generation) return;
+                var b2 = _pos.Clone();
+                if (Notation.TryParseSan(b2, s.Moves[_ply], out var reply)) { Play(b2, reply); await Sound(b2, reply); _badgeSquare = -1; }
+                _ply++;
+                StateHasChanged();
+                return;
+            }
+            _try = TryState.Solved;
+            _say = (_misses == 0 ? "Correct. " : "That's it. ") + (s.Why ?? "");
+            if (_altFinish) _say = $"That works too. (The line in this lesson starts with {expected}.) " + (s.Why ?? "");
+            _sayKind = "ok";
+            StateHasChanged();
+            return;
+        }
+
+        // Not the answer: ask Stockfish what their move actually does, and say so.
+        _try = TryState.Checking;
+        _badgeSquare = -1;
+        StateHasChanged();
+        string text;
+        try
+        {
+            var eb = await Eval(before);
+            var ea = await Eval(after);
+            if (gen != _generation) return;
+            double mine = 100 - ea.Score.WinPercent;
+            if (eb.Score.Mate is int m && m > 0 && ea.Score.Mate is int m2 && m2 < 0)
+            {
+                text = $"{san} also wins (it mates in {-m2}), but there's a faster mate here. Find the quickest way.";
+                _sayKind = "info";
+            }
+            else if (mine >= eb.Score.WinPercent - 3 && _ply == 0)
+            {
+                // As good as the lesson's move: accept it (the content checker makes this rare).
+                _try = TryState.Solved;
+                _altFinish = true;
+                _say = $"That works too: Stockfish rates it as highly. The idea of this lesson is {expected}. " + (s.Why ?? "");
+                _sayKind = "ok";
+                _badgeSquare = move.To;
+                _badge = MoveLabel.Excellent;
+                StateHasChanged();
+                return;
+            }
+            else
+            {
+                text = MoveExplainer.WhyNot(before, move, eb, ea);
+                if (ea.BestMove is Move refute && after.IsLegal(refute)) _extraArrows.Add(new Arrow(refute.From, refute.To, 'r'));
+                _misses++;
+                _sayKind = "miss";
+                _badgeSquare = move.To;
+                _badge = MoveLabel.Mistake;
+            }
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"[rlChess] Couldn't check the move: {e.Message}");
+            text = $"{san} isn't the move here. Try again.";
+            _misses++;
+            _sayKind = "miss";
+        }
+        _say = text;
+        _try = TryState.Missed;
+        StateHasChanged();
+        await Task.Delay(1700);
+        if (gen != _generation) return;
+        _try = TryState.Trying;
+        _badgeSquare = -1;
+        SetPosition(before, _ply > 0 ? _lastBeforeTry : null);
+        StateHasChanged();
+    }
+
+    private Move? _lastBeforeTry => _ply > 0 && Notation.TryParseSan(PositionAtPly(_ply - 1), Step!.Moves[_ply - 1], out var m) ? m : null;
+
+    private Position PositionAtPly(int ply)
+    {
+        var p = _starts[_index].Clone();
+        for (int i = 0; i < ply; i++) if (Notation.TryParseSan(p, Step!.Moves[i], out var m)) p.MakeMove(m);
+        return p;
+    }
+
+    private async Task ShowAnswer()
+    {
+        var s = Step;
+        if (s is null || s.Kind != StepKind.Try || _try is TryState.Solved or TryState.Shown) return;
+        _generation++;
+        int gen = _generation;
+        _try = TryState.Shown;
+        _extraArrows.Clear();
+        _say = "Here's the answer. " + (s.Why ?? "");
+        _sayKind = "info";
+        var p = PositionAtPly(_ply);
+        SetPosition(p, null);
+        StateHasChanged();
+        for (int i = _ply; i < s.Moves.Count; i++)
+        {
+            await Task.Delay(i == _ply ? 300 : 700);
+            if (gen != _generation) return;
+            var before = _pos.Clone();
+            if (!Notation.TryParseSan(before, s.Moves[i], out var m)) break;
+            Play(before, m);
+            await Sound(before, m);
+        }
+        _ply = s.Moves.Count;
+    }
+
+    private async Task<PositionEval> Eval(Position p)
+    {
+        string key = p.ToFen();
+        if (_evals.TryGetValue(key, out var e)) return e;
+        _engine ??= new StockfishEngine(JS);
+        e = await _engine.AnalyseAsync(p, new AnalysisLimit(null, null, 1, 200_000), null, CancellationToken.None);
+        _evals[key] = e;
+        return e;
+    }
+
+    // ================================================================== moving pieces
+
+    private void ClearSelection() { _selected = -1; _dests = null; }
+
+    private void OnSquareDown(int sq)
+    {
+        _clickedSelected = false;
+        if (MovableColor is not Color mine) { ClearSelection(); return; }
+        if (_selected >= 0 && _dests!.Contains(sq)) { _ = TryMove(_selected, sq); return; }
+        if (_pos[sq].IsColor(mine))
+        {
+            _clickedSelected = _selected == sq;
+            _selected = sq;
+            _dests = _pos.GetLegalMoves().Where(m => m.From == sq).Select(m => m.To).ToHashSet();
+        }
+        else ClearSelection();
+    }
+
+    private void OnSquareUp((int From, int To, bool Dragged) e)
+    {
+        if (e.Dragged)
+        {
+            if (e.To >= 0 && e.To != e.From && _selected == e.From && _dests!.Contains(e.To)) _ = TryMove(e.From, e.To);
+        }
+        else if (_clickedSelected && e.From == _selected) ClearSelection();
+        _clickedSelected = false;
+    }
+
+    private async Task TryMove(int from, int to)
+    {
+        var candidates = _pos.GetLegalMoves().Where(m => m.From == from && m.To == to).ToList();
+        if (candidates.Count == 0) return;
+        ClearSelection();
+        if (candidates.Any(m => m.IsPromotion)) { _pendingPromotion = (from, to); StateHasChanged(); return; }
+        await OnLearnerMove(candidates[0]);
+    }
+
+    private async Task OnPromotion(PieceType type)
+    {
+        if (_pendingPromotion is not { } pp) return;
+        _pendingPromotion = null;
+        if (type == PieceType.None) return;
+        if (_pos.TryFindLegalMove(pp.From, pp.To, type, out var m)) await OnLearnerMove(m);
+    }
+
+    private void Play(Position before, Move move)
+    {
+        _tracker.Apply(before, move);
+        _pos = before.Clone();
+        _pos.MakeMove(move);
+        _lastMove = move;
+        _positionKey++;
+        StateHasChanged();
+    }
+
+    private Task Sound(Position before, Move m)
+    {
+        var after = before.Clone();
+        after.MakeMove(m);
+        return Prefs.PlaySound(after.IsCheckmate ? "gameover" : after.IsInCheck ? "check" : m.IsCapture ? "capture" : "move");
+    }
+
+    // ================================================================== exercises
+
+    /// <summary>One exercise: a lichess puzzle on the lesson's theme, or one of the player's own mistakes of that kind.</summary>
+    private sealed record Exercise(Puzzle? Puzzle, Finding? Mine);
+
+    private readonly List<Exercise> _exercises = new();
+    private bool?[] _exResults = [];
+    private int _exIndex;
+    private TryState _exState;
+    private bool _exReady;
+    private int _exPly;
+    private string? _exSay;
+    private string _exSayKind = "";
+    private bool _exMissed;
+    private int _ownAvailable;
+
+    private async Task PrepareExercises()
+    {
+        _exercises.Clear();
+        var lesson = _lesson!;
+        var rng = new Random();
+        // Their own mistakes of this kind first (with a known better move), most recent first.
+        await Coach.LoadAsync();
+        var own = new List<Finding>();
+        if (Coach.Analysed.Any() && lesson.Leaks.Count > 0)
+        {
+            var report = Coach.Report(null);
+            own = report.Findings
+                .Where(f => f.Best is not null && f.FenBefore.Length > 0 &&
+                            (lesson.Leaks.Contains(Leaks.Id(f.Cause)) || f.Detection.Motif != Motif.None && lesson.Leaks.Contains(Leaks.MotifId(f.Detection.Motif, true))))
+                .OrderByDescending(f => Coach.Get(f.GameId)?.Info.EndUtc ?? DateTime.MinValue)
+                .Take(12).OrderBy(_ => rng.Next()).Take(3).ToList();
+        }
+        _ownAvailable = own.Count;
+        var puzzles = lesson.Themes.Count == 0 ? [] : await Library.Exercises(lesson, Coach.Rating, 8 - own.Count, rng);
+        foreach (var p in puzzles) _exercises.Add(new Exercise(p, null));
+        foreach (var f in own) _exercises.Add(new Exercise(null, f));
+        _exResults = new bool?[_exercises.Count];
+        StateHasChanged();
+    }
+
+    private async Task StartExercises()
+    {
+        if (_exercises.Count == 0) return;
+        _phase = Phase.Exercises;
+        _exIndex = 0;
+        _exResults = new bool?[_exercises.Count];
+        await LoadExercise();
+    }
+
+    private async Task LoadExercise()
+    {
+        _generation++;
+        int gen = _generation;
+        var ex = _exercises[_exIndex];
+        _exState = TryState.Trying;
+        _exSay = null;
+        _exMissed = false;
+        _exPly = 1;
+        _extraArrows.Clear();
+        _badgeSquare = -1;
+        ClearSelection();
+        if (ex.Puzzle is { } p)
+        {
+            var before = Position.FromFen(p.Fen);
+            _orientation = before.SideToMove.Opponent();
+            SetPosition(before, null);
+            _exReady = false;
+            StateHasChanged();
+            await Task.Delay(450);
+            if (gen != _generation) return;
+            var setup = Notation.ParseUci(before, p.Moves[0]);
+            Play(before, setup);
+            await Sound(before, setup);
+            _exReady = true;
+        }
+        else
+        {
+            var f = ex.Mine!;
+            var start = Position.FromFen(f.FenBefore);
+            _orientation = start.SideToMove;
+            SetPosition(start, null);
+            _exReady = true;
+        }
+        StateHasChanged();
+    }
+
+    private async Task OnExerciseMove(Move move)
+    {
+        var ex = _exercises[_exIndex];
+        int gen = _generation;
+        var before = _pos.Clone();
+        string san = Notation.ToSan(before, move);
+        Play(before, move);
+        await Sound(before, move);
+        if (ex.Puzzle is { } p)
+        {
+            var want = Notation.ParseUci(before, p.Moves[_exPly]);
+            if (move == want || _pos.IsCheckmate)
+            {
+                _exPly++;
+                if (_exPly >= p.Moves.Count || _pos.IsCheckmate) { await ExerciseDone(!_exMissed, "Solved."); return; }
+                _exSay = "Good. Keep going.";
+                _exSayKind = "ok";
+                StateHasChanged();
+                await Task.Delay(500);
+                if (gen != _generation) return;
+                var b2 = _pos.Clone();
+                var reply = Notation.ParseUci(b2, p.Moves[_exPly]);
+                Play(b2, reply);
+                await Sound(b2, reply);
+                _exPly++;
+                return;
+            }
+            _exMissed = true;
+            _exSay = $"{san} isn't it. Try once more, or press Show me.";
+            _exSayKind = "miss";
+            StateHasChanged();
+            await Task.Delay(900);
+            if (gen != _generation) return;
+            SetPosition(before, _lastMove);
+            StateHasChanged();
+            return;
+        }
+
+        var f = ex.Mine!;
+        if (san == f.Played)
+        {
+            _exSay = "That's the move you played in the game. Look for something better.";
+            _exSayKind = "info";
+            StateHasChanged();
+            await Task.Delay(700);
+            if (gen != _generation) return;
+            SetPosition(before, null);
+            StateHasChanged();
+            return;
+        }
+        if (san == f.Best) { await ExerciseDone(!_exMissed, "Yes, that's the move."); return; }
+        _exState = TryState.Checking;
+        StateHasChanged();
+        bool good = false;
+        try
+        {
+            var ea = await Eval(_pos);
+            double mine = 100 - ea.Score.WinPercent;
+            good = mine >= f.WinBefore - 6 && mine >= f.WinAfter + 8;
+        }
+        catch (Exception) { }
+        if (gen != _generation) return;
+        if (good) { await ExerciseDone(!_exMissed, "Good move: that works too."); return; }
+        _exMissed = true;
+        _exState = TryState.Trying;
+        _exSay = $"{san} doesn't fix it. Try again, or press Show me.";
+        _exSayKind = "miss";
+        StateHasChanged();
+        await Task.Delay(900);
+        if (gen != _generation) return;
+        SetPosition(before, null);
+        StateHasChanged();
+    }
+
+    private async Task ExerciseDone(bool firstTry, string text)
+    {
+        _exResults[_exIndex] = firstTry;
+        _exState = TryState.Solved;
+        _exSay = firstTry ? text : text + " (Not first try, so it doesn't count towards mastery.)";
+        _exSayKind = "ok";
+        _badgeSquare = _lastMove?.To ?? -1;
+        _badge = MoveLabel.Best;
+        var ex = _exercises[_exIndex];
+        if (ex.Mine is { } f) await Coach.MarkSeen(f);
+        StateHasChanged();
+    }
+
+    private async Task ShowExercise()
+    {
+        if (_phase != Phase.Exercises || _exState is TryState.Solved or TryState.Shown) return;
+        _generation++;
+        int gen = _generation;
+        _exResults[_exIndex] = false;
+        _exState = TryState.Shown;
+        var ex = _exercises[_exIndex];
+        if (ex.Puzzle is { } p)
+        {
+            _exSay = "Here's the solution.";
+            _exSayKind = "info";
+            for (; _exPly < p.Moves.Count; _exPly++)
+            {
+                await Task.Delay(600);
+                if (gen != _generation) return;
+                var b = _pos.Clone();
+                var m = Notation.ParseUci(b, p.Moves[_exPly]);
+                Play(b, m);
+                await Sound(b, m);
+            }
+        }
+        else if (ex.Mine is { } f)
+        {
+            var start = Position.FromFen(f.FenBefore);
+            SetPosition(start, null);
+            _exSay = f.Sentence;
+            _exSayKind = "info";
+            StateHasChanged();
+            if (f.Best is { } best && Notation.TryParseSan(start, best, out var bm))
+            {
+                await Task.Delay(400);
+                if (gen != _generation) return;
+                Play(start, bm);
+                _badgeSquare = bm.To;
+                _badge = MoveLabel.Best;
+            }
+        }
+        StateHasChanged();
+    }
+
+    private async Task NextExercise()
+    {
+        if (_exState is not (TryState.Solved or TryState.Shown)) return;
+        if (_exIndex + 1 < _exercises.Count) { _exIndex++; await LoadExercise(); return; }
+        int right = _exResults.Count(r => r == true);
+        var prog = Coach.LessonState(_lesson!.Id);
+        await Coach.SaveLesson(_lesson.Id, (prog with { Done = true }).WithRound(right, _exercises.Count));
+        _phase = Phase.Finished;
+        _roundDone = (right, _exercises.Count);
+        await Prefs.PlaySound("gameover");
+        await PrepareExercises();
+    }
+
+    private (int Right, int Size)? _roundDone;
+
+    // ================================================================== rendering
+
+    private RenderFragment StepBody() => __builder =>
+    {
+        var s = Step!;
+        <div class="lesson-kind kind-@s.Kind.ToString().ToLowerInvariant()">@KindName(s.Kind)</div>
+        <p class="lesson-text">@s.Text</p>
+        @if (s.Kind == StepKind.Show)
+        {
+            var note = _ply > 0 && s.Notes.Count >= _ply ? s.Notes[_ply - 1] : "";
+            <div class="show-line">
+                @for (int i = 0; i < s.Moves.Count; i++)
+                {
+                    int k = i;
+                    <button class="var-move @(k + 1 == _ply ? "active" : k < _ply ? "played" : "")" @onclick="() => ShowTo(k + 1)">@MoveLabelText(k)</button>
+                }
+            </div>
+            @if (note.Length > 0) { <p class="coach-says">@note</p> }
+            <div class="control-row">
+                <button class="btn" @onclick="Previous" title="Back (←)">←</button>
+                @if (_ply < s.Moves.Count) { <button class="btn primary" @onclick="ShowForward" title="Next move (→)">Next move →</button> }
+                else { <button class="btn primary" @onclick="Next" title="Continue (Enter)">Continue</button> }
+            </div>
+        }
+        else if (s.Kind == StepKind.Try)
+        {
+            <div class="prompt">
+                <span class="side-dot @(_pos.SideToMove == Color.White ? "white" : "black")"></span>
+                @switch (_try)
+                {
+                    case TryState.Trying: <span><b>Your move</b> (@(_pos.SideToMove == Color.White ? "White" : "Black")).</span> break;
+                    case TryState.Checking: <span class="spinner"></span><span>Looking at your move…</span> break;
+                    case TryState.Missed: <span><b>Not quite.</b> @(_misses >= 2 && s.Hint is not null ? "Here's a hint." : "Try again.")</span> break;
+                    case TryState.Solved: <span><b>Solved.</b></span> break;
+                    case TryState.Shown: <span>The answer.</span> break;
+                }
+            </div>
+            @if (_say is not null) { <p class="coach-says @_sayKind">@_say</p> }
+            @if (_misses >= 2 && s.Hint is { } hint && _try is TryState.Trying or TryState.Checking or TryState.Missed) { <p class="hint-box"><b>Hint:</b> @hint</p> }
+            <div class="control-row">
+                <button class="btn" @onclick="Previous" title="Back">←</button>
+                @if (_try is TryState.Solved or TryState.Shown) { <button class="btn primary" @onclick="Next" title="Continue (Enter)">Continue</button> }
+                else
+                {
+                    @if (s.Hint is not null && _misses < 2) { <button class="btn" @onclick="ShowHint" title="H">Hint</button> }
+                    <button class="btn" @onclick="ShowAnswer" title="S">Show me</button>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="control-row">
+                @if (_index > 0) { <button class="btn" @onclick="Previous" title="Back (←)">←</button> }
+                <button class="btn primary" @onclick="Next" title="Continue (Enter)">@(s.Kind == StepKind.Recap ? "Finish the lesson" : "Continue")</button>
+            </div>
+        }
+        <p class="keys note">Keys: <kbd>Enter</kbd> continue · <kbd>←</kbd> back · <kbd>H</kbd> hint · <kbd>Esc</kbd> lessons</p>
+    };
+
+    private RenderFragment ExerciseBody() => __builder =>
+    {
+        var ex = _exercises[_exIndex];
+        <div class="step-dots" aria-hidden="true">
+            @for (int i = 0; i < _exercises.Count; i++)
+            {
+                var r = _exResults[i];
+                <i class="@(i == _exIndex ? "now" : "") @(r == true ? "ok" : r == false ? "miss" : "") @(_exercises[i].Mine is not null ? "mistake" : "puzzle")"></i>
+            }
+        </div>
+        <div class="lesson-kind kind-try">@(ex.Mine is null ? $"Puzzle · rated {ex.Puzzle!.Rating}" : "From your own games")</div>
+        @if (ex.Mine is { } f)
+        {
+            <p class="lesson-text">You played <b>@f.Played</b> here (move @f.MoveNumber.TrimEnd('.')). Find a better move.</p>
+        }
+        else
+        {
+            <p class="lesson-text">Find the best move for @(_pos.SideToMove == Color.White ? "White" : "Black").</p>
+        }
+        @if (_exState == TryState.Checking) { <div class="prompt"><span class="spinner"></span><span>Looking at your move…</span></div> }
+        @if (_exSay is not null) { <p class="coach-says @_exSayKind">@_exSay</p> }
+        <div class="control-row">
+            @if (_exState is TryState.Solved or TryState.Shown) { <button class="btn primary" @onclick="NextExercise">@(_exIndex + 1 < _exercises.Count ? "Next" : "See my score")</button> }
+            else { <button class="btn" @onclick="ShowExercise">Show me</button> }
+        </div>
+    };
+
+    private RenderFragment FinishBody() => __builder =>
+    {
+        var prog = Coach.LessonState(_lesson!.Id);
+        bool good = _roundDone is not { } r0 || r0.Right * 2 >= r0.Size;
+        <div class="finish">
+            <div class="finish-badge @(good ? "" : "soft")"><span>@(prog.Mastered ? "★" : good ? "✓" : "↻")</span></div>
+            @if (_roundDone is { } rd)
+            {
+                <h2>@rd.Right of @rd.Size solved first time</h2>
+                @if (prog.Mastered) { <p class="lead">Lesson <b>mastered</b>.</p> }
+                else { <p class="note">Solve @((int)Math.Ceiling(LessonProgress.MasteryShare * Math.Max(LessonProgress.MasteryRound, rd.Size))) of a round first time to master this lesson.</p> }
+            }
+            else
+            {
+                <h2>Lesson done</h2>
+                <p class="lead">@_lesson.Steps.LastOrDefault(s => s.Kind == StepKind.Recap)?.Text</p>
+            }
+            <div class="control-row">
+                @if (_exercises.Count > 0)
+                {
+                    <button class="btn primary" @onclick="StartExercises">@(_roundDone is null ? "Practise" : "Another round") (@_exercises.Count)</button>
+                }
+                <button class="btn" @onclick="Back">All lessons</button>
+                <button class="btn" @onclick="Restart">Start again</button>
+            </div>
+            @if (_exercises.Count == 0 && _lesson.Themes.Count > 0) { <p class="note">Loading exercises…</p> }
+            else if (_ownAvailable > 0) { <p class="note">@_exercises.Count exercises: @(_exercises.Count - _ownAvailable) puzzles and @_ownAvailable positions from your own games.</p> }
+            else if (_exercises.Count > 0) { <p class="note">@_exercises.Count puzzles on this theme@(Coach.Rating is int rr ? $", around your rating ({rr})" : "").</p> }
+        </div>
+    };
+
+    private async Task Restart()
+    {
+        _phase = Phase.Steps;
+        _index = 0;
+        _roundDone = null;
+        await LoadStep();
+    }
+
+    private void ShowHint()
+    {
+        if (Step?.Hint is { } h) { _say = "Hint: " + h; _sayKind = "info"; }
+    }
+
+    private string MoveLabelText(int k)
+    {
+        var p = _starts[_index];
+        bool whiteFirst = p.SideToMove == Color.White;
+        int ply = k + (whiteFirst ? 0 : 1);
+        int number = p.FullmoveNumber + ply / 2;
+        string prefix = ply % 2 == 0 ? $"{number}." : k == 0 ? $"{number}…" : "";
+        return prefix + Step!.Moves[k];
+    }
+
+    private static string KindName(StepKind k) => k switch
+    {
+        StepKind.Explain => "Idea", StepKind.Show => "Watch", StepKind.Try => "You try", _ => "Remember",
+    };
+
+    public static string Glyph(string icon) => icon switch { "K" => "♚", "Q" => "♛", "R" => "♜", "B" => "♝", "N" => "♞", _ => "♟" };
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Enter" or "ArrowRight" or " ":
+                if (_phase == Phase.Steps) await Next();
+                else if (_phase == Phase.Exercises) await NextExercise();
+                break;
+            case "ArrowLeft": if (_phase == Phase.Steps) await Previous(); break;
+            case "h" or "H": ShowHint(); break;
+            case "s" or "S": if (_phase == Phase.Steps) await ShowAnswer(); else if (_phase == Phase.Exercises) await ShowExercise(); break;
+            case "Escape": Back(); break;
+        }
+    }
+
+    private void Back() => Nav.NavigateTo("learn");
+
+    public async ValueTask DisposeAsync()
+    {
+        _generation++;
+        if (_engine is not null) await _engine.DisposeAsync();
+    }
+}

@@ -34,6 +34,7 @@ if (args.Length >= 1 && args[0] == "sprt") return SprtCommand.Run(args[1..]);
 if (args.Length >= 1 && args[0] == "datagen") return DatagenCommand.Run(args[1..]);
 if (args.Length >= 1 && args[0] == "puzzles") return PuzzlesCommand.Run(args[1..]);
 if (args.Length >= 1 && args[0] == "mine-puzzles") return MinePuzzlesCommand.Run(args[1..]);
+if (args.Length >= 1 && args[0] == "lessons") return LessonsCommand.Run(args[1..]);
 if (args.Length >= 1 && args[0] == "lichess") return LichessCommand.RunAsync(args[1..]).GetAwaiter().GetResult();
 
 // "perft <depth> [fen]": count move sequences (checks move generation and measures speed).

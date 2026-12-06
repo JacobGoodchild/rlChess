@@ -1,0 +1,31 @@
+{
+  "id": "forks", "title": "Forks", "hook": "One piece, two targets: they can only save one.", "band": 1, "icon": "N", "minutes": 6,
+  "leaks": ["fork-against", "fork-missed"], "themes": ["fork"],
+  "steps": [
+    { "kind": "explain", "fen": "r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1",
+      "text": "A fork is one move that attacks two things at once. The opponent has one move to reply, so they can usually save only one of them. Knights are the best forkers because their jumps are hard to see coming. Here the knight on b5 is one jump away from attacking the king and the rook together.",
+      "arrows": ["b5c7"], "marks": ["c7"] },
+    { "kind": "show", "text": "Nc7+ is check, so Black must move the king. Then the rook on a8 is simply taken.",
+      "moves": ["Nc7+", "Kd7", "Nxa8"],
+      "notes": ["Check, and the knight also hits the rook on a8.", "The king has to move first. Nothing can defend the rook.", "The rook is gone. That's a fork."],
+      "arrows": [] },
+    { "kind": "explain", "fen": "6k1/5ppp/2q5/3N4/8/8/5PPP/6K1 w - - 0 1",
+      "text": "The most painful fork is the one that includes the king, because the king must get out of check first. Look for squares where your knight would check the king and also hit something big. Count the targets, not just the checks.",
+      "marks": ["g8", "c6"] },
+    { "kind": "try", "text": "White to move. Win the queen.",
+      "moves": ["Ne7+", "Kf8", "Nxc6"],
+      "hint": "Which square does the knight attack both g8 and c6 from?",
+      "why": "Ne7+ checks the king and attacks the queen. After the king moves, the queen falls." },
+    { "kind": "try", "fen": "6k1/5pp1/7p/3b1n2/8/3PP3/5PPP/R5K1 w - - 0 1",
+      "text": "Pawns fork too, and a pawn fork is the cheapest of all. White to move: win a piece.",
+      "moves": ["e4"],
+      "hint": "Both black pieces stand on the 5th rank, one square apart from a file in between.",
+      "why": "e4 attacks the bishop on d5 and the knight on f5. The pawn is defended by d3, so taking it costs Black a piece anyway." },
+    { "kind": "try", "fen": "r5k1/6pp/8/8/8/8/6PP/3Q2K1 w - - 0 1",
+      "text": "The queen can fork along lines. The rook on a8 has no defender. White to move.",
+      "moves": ["Qd5+", "Kf8", "Qxa8+"],
+      "hint": "Find a check that also looks down the long diagonal.",
+      "why": "Qd5+ checks along the diagonal to g8 and attacks a8 along the other one. Loose pieces (with no defender) are what forks feed on." },
+    { "kind": "recap", "text": "Before every move, look at the squares their knight and queen can reach next move. If one of them would hit two of your pieces (or your king and a piece), deal with it now. Undefended pieces are the usual victims." }
+  ]
+}
