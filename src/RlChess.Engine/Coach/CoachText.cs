@@ -33,6 +33,14 @@ public static class CoachText
                 $"{f.Played} allowed a {Tactics.Name(d.Motif)}: {SanLine(after, ea?.Line ?? [], 3)}{(d.PieceLost != PieceType.None ? $" wins your {piece}" : "")}.",
             Leak.LostMaterial =>
                 $"{f.Played} let them win material by force: {SanLine(after, ea?.Line ?? [], 4)}{(d.PieceLost != PieceType.None ? $" (your {piece} goes)" : "")}.",
+            Leak.MatingAttack =>
+                $"{f.Played} let them start a forced mate (mate in {ea?.Score.Mate}): {SanLine(after, ea?.Line ?? [], 3)}…",
+            Leak.PawnRace =>
+                $"{f.Played} let the pawn on {sq} run: your king can no longer catch it. {f.Best} was {(f.Best is null ? "needed" : "the move")}.",
+            Leak.MissedChance =>
+                $"They had just made a mistake, and {f.Played} let it go ({evalBefore} before, {evalAfter} after). {f.Best} kept the advantage.",
+            Leak.Endgame =>
+                $"Endgame slip: {f.Played} ({evalBefore} before, {evalAfter} after). {f.Best} was better.",
             Leak.MissedTactic when eb.Score.Mate is int m && m > 0 =>
                 $"You had {f.Best}{MotifNote(d.Motif)}, which forces mate in {m}. You played {f.Played} instead.",
             Leak.MissedTactic =>

@@ -49,7 +49,7 @@ public class CoachDetectorTests
         // Ne5 Nxe5 dxe5: an equal trade, nothing lost.
         var d = Run("4k3/ppp5/2n5/8/3P4/3N4/PPP5/4K3 w - - 0 1", "d3e5", 0, "e1e2", 0, "c6e5 d4e5 e8e7 e1e2");
         Assert.NotEqual(Leak.HungPiece, d.Cause);
-        Assert.Equal(Leak.Other, d.Cause);
+        Assert.Equal(Leak.Endgame, d.Cause); // few pieces left: a quiet slip there counts as endgame technique
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class CoachDetectorTests
     {
         // h3 gives the king a square: Stockfish's reply wins nothing and mates nobody.
         var d = Run("r5k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 1", "h2h3", -493, "f2f3", 590, "g7g5 g1h2 h7h5 h2g3 a8a1");
-        Assert.Equal(Leak.Other, d.Cause);
+        Assert.Equal(Leak.Endgame, d.Cause); // not a threat: just a weaker move in an ending
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class CoachDetectorTests
     {
         // The better move is quiet (Kd2): a worse move is still a mistake, but not a missed win.
         var d = Run("r3k3/ppp5/8/1N6/8/8/PPP5/4K3 w - - 0 1", "a2a3", 100, "e1d2 e8d7", 150, "e8d7", secondBefore: 90);
-        Assert.Equal(Leak.Other, d.Cause);
+        Assert.NotEqual(Leak.MissedTactic, d.Cause);
     }
 
     [Fact]
@@ -192,5 +192,54 @@ public class CoachDetectorTests
         Assert.Equal("fork-against", Leaks.MotifId(Motif.Fork, against: true));
         Assert.Equal("back-rank-mate-missed", Leaks.MotifId(Motif.BackRankMate, against: false));
         foreach (var l in Enum.GetValues<Leak>().Where(l => l != Leak.None)) Assert.Equal(l, Leaks.FromId(Leaks.Id(l)));
+    }
+
+    [Fact]
+    public void PawnRace_KingStepsOutOfTheSquare()
+    {
+        // Kd3 holds the draw (0.00); h3?? lets ...a3 run (−7.86): the king on e2 is outside the a-pawn's square.
+        var d = Run("7k/8/8/8/p7/8/4K2P/8 w - - 0 1", "h2h3", 0, "e2d3 h8h7", 786, "a4a3 e2f3 a3a2");
+        Assert.Equal(Leak.PawnRace, d.Cause);
+        Assert.Equal(Square.Parse("a4"), d.Square);
+    }
+
+    [Fact]
+    public void PawnRace_NotWhenTheKingStillCatchesIt()
+    {
+        var before = Position.FromFen("7k/8/8/8/p7/8/4K2P/8 w - - 0 1");
+        var after = before.Clone();
+        after.MakeMove(Notation.ParseUci(before, "e2d3"));
+        Assert.Null(Detector.PawnRaceLost(before, after));
+    }
+
+    [Fact]
+    public void MatingAttack_LongForcedMateAgainstHim()
+    {
+        // Engine verdict made up for the test (the rule only reads the score): after ...Rb2 Black is mated in 6.
+        var d = Run("6k1/5ppp/8/8/8/1Q6/5PPP/1r1R2K1 b - - 0 1", "b1b2", -200, "b1d1 b3d1", 0, "b3b2 h7h5 b2e5", mateAfter: 6);
+        Assert.Equal(Leak.MatingAttack, d.Cause);
+    }
+
+    [Fact]
+    public void MissedChance_FromTheReviewLabel()
+    {
+        // A quiet position where nothing tactical happens: the cause comes from the "Miss" label.
+        var before = Position.FromFen("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3");
+        var played = Notation.ParseUci(before, "a2a3");
+        var after = before.Clone(); after.MakeMove(played);
+        var d = Detector.Classify(before, played, Eval(before, 300, "f1b5"), Eval(after, 0, "g8f6"), MoveLabel.Miss);
+        Assert.Equal(Leak.MissedChance, d.Cause);
+        var plain = Detector.Classify(before, played, Eval(before, 300, "f1b5"), Eval(after, 0, "g8f6"), MoveLabel.Mistake);
+        Assert.Equal(Leak.Other, plain.Cause);
+    }
+
+    [Fact]
+    public void Endgame_QuietMistakeInAnEnding()
+    {
+        var before = Position.FromFen("6k1/3r1ppp/8/8/8/8/3R1PPP/6K1 w - - 0 30");
+        var played = Notation.ParseUci(before, "h2h4");
+        var after = before.Clone(); after.MakeMove(played);
+        var d = Detector.Classify(before, played, Eval(before, 0, "g1f1"), Eval(after, 150, "g8f8"), MoveLabel.Mistake);
+        Assert.Equal(Leak.Endgame, d.Cause);
     }
 }

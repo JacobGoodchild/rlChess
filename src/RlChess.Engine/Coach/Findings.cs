@@ -33,13 +33,7 @@ public sealed record Finding
     public string Id => $"{GameId}#{Ply}";
     public bool IsBlunder => Label == MoveLabel.Blunder;
 
-    /// <summary>Which leaks this finding counts towards (its cause, plus "threw away a win" and "low on time" if they apply).</summary>
-    public IEnumerable<Leak> Leaks()
-    {
-        yield return Cause;
-        if (ThrewWin) yield return Leak.ThrewWin;
-        if (LowTime) yield return Leak.TimeTrouble;
-    }
+
 }
 
 /// <summary>A game with its analysis turned into findings and numbers.</summary>
@@ -118,7 +112,7 @@ public sealed class AnalysedGame
             if (isInstant) instant++;
 
             if (r.Loss < CoachThresholds.MistakeLoss || r.Label == MoveLabel.Book) continue;
-            var detection = Detector.Classify(before, game.Moves[ply], eb, ea);
+            var detection = Detector.Classify(before, game.Moves[ply], eb, ea, r.Label);
             var f = new Finding
             {
                 GameId = info.Id, Ply = ply,

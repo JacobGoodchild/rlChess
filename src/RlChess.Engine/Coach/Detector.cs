@@ -18,6 +18,14 @@ public enum Leak
     TimeTrouble,
     /// <summary>Stockfish's reply wins at least 2 pawns' worth through a short forcing line that isn't one of the named patterns.</summary>
     LostMaterial,
+    /// <summary>After his move the opponent has a forced mate (longer than a "mate in a few" tactic).</summary>
+    MatingAttack,
+    /// <summary>In a pawn ending, his move let an enemy passed pawn run through (the king can no longer catch it).</summary>
+    PawnRace,
+    /// <summary>The opponent had just made a mistake and his reply let the chance go (game review's "Miss").</summary>
+    MissedChance,
+    /// <summary>A mistake in the endgame that isn't a tactic: technique (king activity, pawn moves, trades).</summary>
+    Endgame,
     /// <summary>A mistake the detectors couldn't name confidently.</summary>
     Other,
 }
@@ -28,7 +36,8 @@ public static class Leaks
     {
         Leak.HungPiece => "hung-piece", Leak.MissedThreat => "missed-threat", Leak.TacticAgainst => "tactic-against",
         Leak.MissedTactic => "missed-tactic", Leak.ThrewWin => "threw-win", Leak.TimeTrouble => "time-trouble",
-        Leak.LostMaterial => "lost-material", _ => "other",
+        Leak.LostMaterial => "lost-material", Leak.MatingAttack => "mating-attack", Leak.PawnRace => "pawn-race",
+        Leak.MissedChance => "missed-chance", Leak.Endgame => "endgame", _ => "other",
     };
 
     public static Leak FromId(string id) => Enum.GetValues<Leak>().FirstOrDefault(l => l != Leak.None && Id(l) == id, Leak.None);
@@ -42,8 +51,19 @@ public static class Leaks
         Leak.ThrewWin => "Throwing away winning positions",
         Leak.TimeTrouble => "Mistakes when low on time",
         Leak.LostMaterial => "Losing material to forcing lines",
-        _ => "Other mistakes",
+        Leak.MatingAttack => "Allowing a mating attack",
+        Leak.PawnRace => "Losing pawn races",
+        Leak.MissedChance => "Not punishing their mistakes",
+        Leak.Endgame => "Endgame technique",
+        _ => "Other (positional)",
     };
+
+    /// <summary>The causes a mistake can have (one each). "Threw away a win" and "low on time" are stats, not causes.</summary>
+    public static readonly Leak[] Causes =
+    [
+        Leak.HungPiece, Leak.MissedThreat, Leak.TacticAgainst, Leak.LostMaterial, Leak.MatingAttack, Leak.PawnRace,
+        Leak.MissedTactic, Leak.MissedChance, Leak.Endgame, Leak.Other,
+    ];
 
     /// <summary>Id for a motif seen from one side: "fork-against" (he fell for it) or "fork-missed" (he missed it).</summary>
     public static string MotifId(Motif m, bool against) => $"{Tactics.Id(m)}-{(against ? "against" : "missed")}";
@@ -68,7 +88,17 @@ public static class Detector
     /// <param name="played">His move.</param>
     /// <param name="evalBefore">Stockfish on <paramref name="before"/> (ideally two lines, with the best line).</param>
     /// <param name="evalAfter">Stockfish on the position after his move (the opponent's best reply and line).</param>
-    public static Detection Classify(Position before, Move played, PositionEval evalBefore, PositionEval? evalAfter)
+    /// <param name="label">Game review's label for the move (a "Miss" means the opponent had just blundered).</param>
+    public static Detection Classify(Position before, Move played, PositionEval evalBefore, PositionEval? evalAfter, MoveLabel label = MoveLabel.None)
+    {
+        var d = ClassifyTactical(before, played, evalBefore, evalAfter);
+        if (d.Cause != Leak.Other) return d;
+        if (label == MoveLabel.Miss) return d with { Cause = Leak.MissedChance };
+        if (Phases.Of(before) == GamePhase.Endgame) return d with { Cause = Leak.Endgame };
+        return d;
+    }
+
+    private static Detection ClassifyTactical(Position before, Move played, PositionEval evalBefore, PositionEval? evalAfter)
     {
         var after = before.Clone();
         after.MakeMove(played);
@@ -89,6 +119,11 @@ public static class Detector
                 if (threat is { IsMate: true }) return new Detection(Leak.MissedThreat, motif, PieceType.King, -1, punish, threat.Move);
                 if (motif != Motif.None) return new Detection(Leak.TacticAgainst, motif, PieceType.King, -1, punish, null);
             }
+            // A longer forced mate that wasn't there before his move.
+            if (evalAfter.Score.Mate is int longMate && longMate > 0 && evalBefore.Score.Mate is not (< 0))
+                return new Detection(Leak.MatingAttack, Motif.None, PieceType.King, -1, punish, null);
+            if (PawnRaceLost(before, after) is int pawnSq)
+                return new Detection(Leak.PawnRace, Motif.None, PieceType.Pawn, pawnSq, punish, null);
             else if (gain >= CoachThresholds.MaterialSwing)
             {
                 // The punishing move simply takes one of his pieces, and he can't win enough back.
@@ -128,6 +163,46 @@ public static class Detector
         }
 
         return new Detection(Leak.Other, Motif.None, PieceType.None, -1, evalAfter?.BestMove, null);
+    }
+
+    /// <summary>
+    /// Pawn races (only when his side has nothing but king and pawns): an enemy passed pawn that his king could
+    /// catch before his move (him to move) but can't after it (rule of the square). Returns that pawn's square.
+    /// </summary>
+    public static int? PawnRaceLost(Position before, Position after)
+    {
+        var me = before.SideToMove;
+        var them = me.Opponent();
+        foreach (var t in new[] { PieceType.Knight, PieceType.Bishop, PieceType.Rook, PieceType.Queen })
+            if (after.Count(t.Of(me)) > 0) return null;
+        foreach (int sq in Board.Squares(after.PieceBitboard(PieceType.Pawn.Of(them))))
+        {
+            if (!IsPassed(after, sq, them)) continue;
+            bool caughtBefore = before[sq] == PieceType.Pawn.Of(them) && CanCatch(before, sq, them, defenderToMove: true);
+            if (caughtBefore && !CanCatch(after, sq, them, defenderToMove: false)) return sq;
+        }
+        return null;
+    }
+
+    private static bool IsPassed(Position p, int sq, Color owner)
+    {
+        int dir = owner == Color.White ? 1 : -1, file = Square.File(sq);
+        for (int r = Square.Rank(sq) + dir; r is >= 0 and < 8; r += dir)
+            for (int f = Math.Max(0, file - 1); f <= Math.Min(7, file + 1); f++)
+                if (p[Square.At(f, r)] == PieceType.Pawn.Of(owner.Opponent())) return false;
+        return true;
+    }
+
+    /// <summary>Rule of the square: can the defending king reach the queening square in time?</summary>
+    private static bool CanCatch(Position p, int sq, Color owner, bool defenderToMove)
+    {
+        int promoRank = owner == Color.White ? 7 : 0;
+        int startRank = owner == Color.White ? 1 : 6;
+        int steps = Math.Abs(promoRank - Square.Rank(sq)) - (Square.Rank(sq) == startRank ? 1 : 0);
+        int king = p.KingSquare(owner.Opponent());
+        int promo = Square.At(Square.File(sq), promoRank);
+        int dist = Math.Max(Math.Abs(Square.File(king) - Square.File(promo)), Math.Abs(Square.Rank(king) - Square.Rank(promo)));
+        return dist - (defenderToMove ? 1 : 0) <= steps;
     }
 
     /// <summary>A threat the opponent had before his move (as if it were their turn): mate in one, or winning material.</summary>

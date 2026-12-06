@@ -50,9 +50,13 @@ public sealed class CoachReport
     /// Can this leak be the headline? Not "other" (nothing to act on), at least 2 mistakes, and "low on time"
     /// only if mistakes really are more frequent when low on time (otherwise late mistakes would be blamed on the clock).
     /// </summary>
-    private static bool CanLead(LeakSummary l, TimeStats t) =>
-        l.Leak != Leak.Other && l.Findings.Count >= 2 &&
-        (l.Leak != Leak.TimeTrouble || t.Low.Moves >= 20 && t.NotLow.Moves >= 20 && TimeStats.Rate(t.Low) >= 1.5 * TimeStats.Rate(t.NotLow));
+    private static bool CanLead(LeakSummary l, TimeStats t) => l.Leak != Leak.Other && l.Findings.Count >= 2;
+
+    /// <summary>Mistakes that threw away a winning position (80%+ down to equal or worse), whatever their cause.</summary>
+    public List<Finding> ThrownWins => Findings.Where(f => f.ThrewWin).ToList();
+
+    /// <summary>Openings with at least <see cref="MinOpeningGames"/> games (the rest is noise).</summary>
+    public const int MinOpeningGames = 3;
     public List<LossCause> LossCauses { get; private init; } = new();
     public List<MotifCount> Motifs { get; private init; } = new();
     public TimeStats Time { get; private init; } = null!;
@@ -71,8 +75,9 @@ public sealed class CoachReport
         var games = all.Where(g => only is null || g.Info.TimeClass == only).OrderByDescending(g => g.When).ToList();
         var findings = games.SelectMany(g => g.Findings).ToList();
 
-        var leaks = Enum.GetValues<Leak>().Where(l => l != Leak.None)
-            .Select(l => new LeakSummary(l, findings.Where(f => f.Leaks().Contains(l)).ToList(), games.Count))
+        // One main cause per mistake, so the leaks never double count.
+        var leaks = Coach.Leaks.Causes
+            .Select(l => new LeakSummary(l, findings.Where(f => f.Cause == l).ToList(), games.Count))
             .OrderBy(l => l.Leak == Leak.Other ? 1 : 0).ThenByDescending(l => l.Cost).ToList();
 
         // What decided each lost game.
@@ -108,10 +113,15 @@ public sealed class CoachReport
             (allTimed - instantMoves, timedFindings.Where(f => !f.Instant && f.Spent is not null).ToList()),
             games.Where(g => g.Info.LostOnTime).ToList());
 
-        var openings = games.Where(g => g.Opening is not null)
-            .GroupBy(g => (g.Me, Family(g.Opening!.Name)))
-            .Select(x => new OpeningRow(x.Key.Me, x.Key.Item2, x.ToList()))
-            .OrderByDescending(o => o.Games.Count).ToList();
+        var openings = new List<OpeningRow>();
+        foreach (var color in new[] { Color.White, Color.Black })
+        {
+            var groups = games.Where(g => g.Me == color && g.Opening is not null).GroupBy(g => Family(g.Opening!.Name)).ToList();
+            openings.AddRange(groups.Where(x => x.Count() >= MinOpeningGames).Select(x => new OpeningRow(color, x.Key, x.ToList()))
+                .OrderByDescending(o => o.Games.Count));
+            var rest = groups.Where(x => x.Count() < MinOpeningGames).SelectMany(x => x).ToList();
+            if (rest.Count > 0) openings.Add(new OpeningRow(color, "Other openings", rest));
+        }
 
         var focus = leaks.FirstOrDefault(l => CanLead(l, time))?.Leak;
         var weeks = games.GroupBy(g => WeekStart(g.When))
@@ -119,7 +129,7 @@ public sealed class CoachReport
             .Select(x => new WeekPoint(x.Key, x.Count(),
                 x.Average(g => g.Findings.Count(f => f.IsBlunder)),
                 x.Average(g => g.Accuracy),
-                focus is null ? 0 : x.Average(g => g.Findings.Count(f => f.Leaks().Contains(focus.Value)))))
+                focus is null ? 0 : x.Average(g => g.Findings.Count(f => f.Cause == focus.Value))))
             .ToList();
 
         return new CoachReport
@@ -158,6 +168,10 @@ public static class LeakAdvice
         Leak.MissedTactic => "You had a move that won material or forced mate, and played something else. Wins like these decide games at your level.",
         Leak.ThrewWin => "You reached clearly winning positions and then let them slip with one move. Converting is often about safety first: trade pieces, take away counterplay, don't rush.",
         Leak.LostMaterial => "After your move, the opponent had a short sequence of checks, captures or threats that won material. No single named pattern, but the danger was a few forcing moves deep.",
+        Leak.MatingAttack => "Your move gave the opponent a forced mate: usually by opening lines to your king, moving its defenders away, or ignoring an attack that was building.",
+        Leak.PawnRace => "In pawn endings, your king stepped out of reach of an enemy passed pawn (outside its \"square\"), and it ran through to promote.",
+        Leak.MissedChance => "Your opponent had just made a mistake, and your reply gave the advantage straight back. Their mistakes are your best chances: these are points left on the table.",
+        Leak.Endgame => "Mistakes in the endgame that aren't tactics: king too passive, pawn moves that can't be taken back, trading into a lost ending.",
         Leak.TimeTrouble => "A big share of your mistakes come when your clock is low. The fix is usually earlier in the game: spending less time on routine moves so you're not in a hurry later.",
         _ => "Mistakes the detectors couldn't put a name to: usually positional, or long tactics.",
     };
@@ -170,6 +184,10 @@ public static class LeakAdvice
         Leak.MissedTactic => "On your turn, look at every check and capture you have before thinking about plans. Loose pieces and an exposed king are the clues.",
         Leak.ThrewWin => "When you're winning, ask \"what is their best counter-attack?\" before each move, and trade pieces when you can.",
         Leak.LostMaterial => "Before you move, play out their forcing replies in your head (checks, captures, threats) two moves deep. If one of them wins something, find another move.",
+        Leak.MatingAttack => "When their pieces point at your king, count attackers and defenders before every move, and don't pull defenders away from it.",
+        Leak.PawnRace => "In pawn endings, before every king move, draw the pawn's square in your head: stay inside it.",
+        Leak.MissedChance => "After every opponent move, ask \"what did that just allow?\" Look for loose pieces and checks before your own plan.",
+        Leak.Endgame => "In endgames: activate your king first, push passed pawns, and think twice before trading into a pawn ending.",
         Leak.TimeTrouble => "Play the opening and obvious recaptures quickly, and keep at least a third of your time for the last 20 moves.",
         _ => "Replay these moments and compare your move with the better one; look for the idea, not just the move.",
     };
