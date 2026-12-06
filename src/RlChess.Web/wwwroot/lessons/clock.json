@@ -1,0 +1,11 @@
+{
+  "id": "clock", "title": "Using your clock in blitz", "hook": "Spend time where it matters, not where it's comfortable.", "band": 2, "icon": "K", "minutes": 3,
+  "leaks": ["time-trouble"], "themes": [],
+  "steps": [
+    { "kind": "explain", "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "text": "In blitz, most players lose more points to the clock than to their openings. The Coach's Time card shows where your mistakes happen: if they cluster in the 'Low on time' column, the cure is earlier, not later. Play your known opening moves quickly, so there's time left for the middlegame." },
+    { "kind": "explain", "text": "Spend your thinking time on the critical moments: when a capture or check is on the board, when the position just changed (a trade, a pawn break, their surprising move), and when you're about to commit (castling, a pawn push, a sacrifice). Quiet, obvious moves should be fast." },
+    { "kind": "explain", "text": "Under 30 seconds, change gear: keep your pieces defended, avoid complications, and pick simple moves that make the opponent think. Pre-moves only in completely forced recaptures. A quick blunder check (what does their move attack?) still costs only a second." },
+    { "kind": "recap", "text": "Fast in the opening and in obvious moments, slow at the critical ones, and simple when the clock is low. Check the Coach's Time card after a week to see if it's working." }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "outposts", "title": "Outposts and weak squares", "hook": "A knight that can't be chased is worth more than a rook.", "band": 3, "icon": "N", "minutes": 4,
+  "leaks": [], "themes": ["advantage"],
+  "steps": [
+    { "kind": "explain", "fen": "r1bq1rk1/pp2bppp/2np1n2/4p3/4P3/1NN1B3/PPP1BPPP/R2Q1RK1 w - - 0 9",
+      "text": "A weak square is one that the opponent's pawns can never attack again. Black has played ...e5 and has no c-pawn, so no black pawn can ever cover d5. That makes d5 a hole in Black's position, and an outpost for White: a knight placed there can only be exchanged off, never chased away by a pawn.",
+      "marks": ["d5"], "arrows": ["c3d5b"] },
+    { "kind": "explain", "text": "Pawn moves can't be taken back, so every pawn move leaves squares behind that it no longer guards. Before you push a pawn, look at the squares beside and in front of it: are you creating a hole that a knight could sit on?",
+      "marks": ["d6", "d5"] },
+    { "kind": "explain", "text": "To use an outpost: guard it with a pawn if you can (here a later f4 or c4 doesn't help, but your pieces can), put a knight on it, and trade off the enemy pieces that could exchange it, especially the bishop that covers that square's colour. A knight on d5 here hits c7, e7, f6 and b6, deep in Black's camp.",
+      "arrows": ["c3d5b", "e3b6y"] },
+    { "kind": "recap", "text": "Look for squares the enemy pawns can no longer cover, especially in the centre and in their half. Put a knight there. Before pushing your own pawns, check which squares you're giving up for good." }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "pawn-structure", "title": "Pawn structure basics", "hook": "Isolated, doubled, backward: what they mean for your plan.", "band": 3, "icon": "P", "minutes": 4,
+  "leaks": [], "themes": ["advantage"],
+  "steps": [
+    { "kind": "explain", "fen": "r1bq1rk1/pp2bppp/2n1pn2/8/3P4/2NB1N2/PP3PPP/R1BQ1RK1 w - - 0 10",
+      "text": "An isolated pawn has no friendly pawns on the files next to it, like White's d4 pawn here. It can't be defended by pawns, and the square in front of it (d5) is a perfect home for an enemy piece. In return it gives space and open lines for your pieces: play actively in the middlegame, avoid trades, and attack.",
+      "marks": ["d4", "d5!"] },
+    { "kind": "explain", "fen": "r1bq1rk1/pp3ppp/2pb1n2/3p4/3P4/2PB1N2/P4PPP/R1BQ1RK1 w - - 0 10",
+      "text": "Doubled pawns (two on one file, like White's c-pawns here, after a trade on c3) are slower and can't protect each other. They're not always bad: they often open a file for your rook and cover central squares. They do tend to become a weakness in the endgame.",
+      "marks": ["c2", "c3"] },
+    { "kind": "explain", "fen": "r1bq1rk1/pp2bppp/2np1n2/4p3/4P3/1NN1B3/PPP1BPPP/R2Q1RK1 w - - 0 9",
+      "text": "A backward pawn has fallen behind its neighbours and can't safely advance, like Black's d6 pawn here: it sits on an open file, it can't be defended by another pawn, and the square in front of it (d5) is White's. Pile up on it with rooks and keep a piece on the square in front.",
+      "marks": ["d6", "d5!"] },
+    { "kind": "recap", "text": "Before trading or pushing pawns, look at the structure that's left. Weak pawns are targets; the squares in front of them are homes for enemy pieces. Ahead in the endgame, aim at the weakest enemy pawn." }
+  ]
+}

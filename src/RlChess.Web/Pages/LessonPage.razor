@@ -316,7 +316,7 @@
                 text = $"{san} also wins (it mates in {-m2}), but there's a faster mate here. Find the quickest way.";
                 _sayKind = "info";
             }
-            else if (mine >= eb.Score.WinPercent - 3 && _ply == 0)
+            else if (mine >= eb.Score.WinPercent - 3)
             {
                 // As good as the lesson's move: accept it (the content checker makes this rare).
                 _try = TryState.Solved;

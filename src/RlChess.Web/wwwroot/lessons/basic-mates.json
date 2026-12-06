@@ -1,0 +1,19 @@
+{
+  "id": "basic-mates", "title": "Mate with a rook (or two)", "hook": "The ladder and the box: two mates you'll use for ever.", "band": 0, "icon": "R", "minutes": 5,
+  "leaks": [], "themes": ["mateIn1", "mateIn2"],
+  "steps": [
+    { "kind": "explain", "fen": "7k/8/R7/1R6/8/8/8/K7 w - - 0 1",
+      "text": "Two rooks mate on their own, like climbing a ladder: one rook cuts the king off from a row, the other checks it on the next row, and they take turns. The king is pushed to the edge and mated there.",
+      "arrows": ["a6a7b", "b5b8b"] },
+    { "kind": "try", "text": "White to move. Mate in two with the ladder.", "moves": ["Ra7", "Kg8", "Rb8#"], "accept": ["Rb7"], "mate": true,
+      "hint": "First take away the 7th rank. Then check on the 8th.",
+      "why": "Ra7 cuts the king off from the 7th rank. Whatever Black does, Rb8 is mate on the edge." },
+    { "kind": "explain", "fen": "4k3/8/4K3/8/8/8/8/R7 w - - 0 1",
+      "text": "With one rook you need your king's help. The kings face each other, so the black king can't step forward. A rook check along the back rank is then mate.",
+      "marks": ["d7", "e7", "f7"] },
+    { "kind": "try", "text": "White to move. Mate in one.", "moves": ["Ra8#"], "mate": true,
+      "hint": "Your king covers d7, e7 and f7.",
+      "why": "Ra8 checks along the 8th rank and the white king covers every square on the 7th. Mate." },
+    { "kind": "recap", "text": "Push the king to the edge, keep it boxed in with your rook, bring your own king face to face, then check on the edge. Before every quiet move, make sure the king still has a legal move, or it's stalemate." }
+  ]
+}
