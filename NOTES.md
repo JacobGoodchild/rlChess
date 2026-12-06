@@ -195,8 +195,8 @@ Read this first. It's the hand-over log between work sessions.
   depth 14, `tools/make-opening-suite.py`).
 - **Workflows:** `bot-test.yml` (on push to `Bots/**` or by hand: SPRT vs newest frozen version, then
   ratings + puzzle ratings, commit by github-actions, then `gh workflow run deploy.yml`, since pushes
-  by GITHUB_TOKEN don't trigger workflows). `lichess-bot.yml` (by hand, needs `LICHESS_TOKEN` secret,
-  ≤ 330 min). `training-data.yml` (by hand, artifact). All three tested except lichess (no account yet;
+  by GITHUB_TOKEN don't trigger workflows). `training-data.yml` (by hand, artifact). (A `lichess-bot.yml` workflow existed
+  and was removed in session 9, see below.) Both tested. The lichess bridge has no account yet;
   the bridge was tested against a fake lichess server playing Stockfish moves).
 - **Lichess bridge** (`LichessCommand.cs`): Bot API event stream, accept/decline rules, one game
   stream per game, moves rebuilt from lichess's UCI list each update, `--challenge-bots`.
@@ -293,3 +293,12 @@ A disabled "Lessons (soon)" tab marks where part 2 goes.
 - Lichess username as a second source (its API allows browser calls; `ChessCom.FromPgnFile` already reads
   lichess PGN exports).
 - Pause analysis while a game is being played on the Play page instead of on leaving the Coach page.
+
+
+## Session 9 (6 Dec 2026): Coach dashboard, faster analysis, profiles
+
+- **Lichess bot workflow removed** (`.github/workflows/lichess-bot.yml`): running a bot that plays live games
+  for hours on GitHub's machines isn't building/testing/publishing the project (Actions terms). The `lichess`
+  command (`LichessCommand.cs`) stays: the owner runs it from his own PC with a bot account token kept on that
+  PC. **Don't re-add a workflow, secrets or scheduled jobs for it** (or for the Coach: all Coach analysis
+  happens in the visitor's browser).

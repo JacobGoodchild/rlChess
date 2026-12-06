@@ -16,7 +16,7 @@ computer players (minimax, and later a reinforcement-learning player trained by 
 | `src/RlChess.Web` | The website (Blazor WebAssembly), running the same engine in the browser. |
 | `src/RlChess.Arena` | Console app: matches between bots, version tests (`sprt`), ratings, puzzles, training data (`datagen`), and running a bot on lichess (`lichess`). |
 | `tests/RlChess.Engine.Tests` | Unit tests and perft tests (move-generation proofs). |
-| `.github/workflows` | GitHub automation: build and deploy the site; test bot changes and update ratings; run your bot on lichess; make training data. |
+| `.github/workflows` | GitHub automation: build and deploy the site; test bot changes and update ratings; make training data. |
 
 **On the website:** Play (against a bot, a friend on the same device, or [online with a link](#play-a-friend-online)),
 Arena (watch bots play), [Coach](#coach-why-you-lose-on-chesscom) (why you lose your chess.com games, and daily
@@ -363,10 +363,11 @@ that), plays one game at a time (`--max-games 2`), and with `--challenge-bots` c
 online bots to casual games when it's idle. Finished games are saved to `lichess-games.pgn`.
 Ctrl+C stops it after the current game; `--minutes 60` stops it after an hour.
 
-**Without your computer:** add the token as a repository secret called `LICHESS_TOKEN`
-(GitHub → Settings → Secrets and variables → Actions → New repository secret), then Actions tab →
-*Lichess bot* → *Run workflow*, choose the bot and how long (up to 5½ hours). The games are attached
-to the run when it finishes.
+**Runs on your own computer only.** The bot plays from your PC with the `lichess` command above. It
+needs a separate Lichess *bot* account and that account's token. Keep the token on your computer (an
+environment variable as shown above): never put it in the repository or in GitHub settings. There is no
+GitHub workflow for it: playing live games for hours isn't building or testing the project, which is what
+GitHub's machines are for.
 
 ## Training data for a learning bot
 
