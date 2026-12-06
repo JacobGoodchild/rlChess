@@ -1,0 +1,31 @@
+{
+  "id": "king-attack",
+  "title": "Attacking the castled king",
+  "hook": "When h7 is weak: the bishop sacrifice, and taking the last defender.",
+  "band": 3,
+  "icon": "B",
+  "minutes": 6,
+  "leaks": ["mating-attack", "mate-missed", "mate-against", "missed-tactic"],
+  "themes": ["kingsideAttack", "sacrifice"],
+  "steps": [
+    { "kind": "explain", "fen": "rnbq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 7",
+      "text": "The castled king's weak spot is h7 (h2 for White): only the king guards it. Look at White's pieces: the bishop on d3 aims at h7, the knight on f3 can jump to g5, and the queen can reach h5. Black's knight was pushed away from f6 by the e5 pawn, so nothing else defends h7.",
+      "arrows": ["d3h7r", "f3g5b", "d1h5b"], "marks": ["h7!"] },
+    { "kind": "try",
+      "text": "White to move. Break open the king.",
+      "moves": ["Bxh7+", "Kxh7", "Ng5+", "Kg8", "Qh5"],
+      "hint": "Give up the bishop on h7 with check, then bring the knight and the queen.",
+      "why": "Bxh7+ Kxh7 Ng5+ and Qh5: the queen and knight threaten Qh7 mate, and Black has to give back far more than the bishop to stop it." },
+    { "kind": "explain",
+      "text": "This is called the Greek gift. Before you play it, check the four pieces of the pattern: a bishop on the b1–h7 diagonal, a knight that can reach g5 with check, a queen that can get to h5 in one move, and no black knight on f6 (an e5 pawn usually keeps it away). If one is missing, the sacrifice often just loses a bishop. Count, don't hope." },
+    { "kind": "explain", "fen": "2bq1rk1/pp3ppp/5n2/3p2B1/3P4/3Q4/PP3PPP/1B3RK1 w - - 0 1",
+      "text": "Often the king has exactly one defender. Here White's queen and bishop line up on h7, and only the knight on f6 stops Qh7 mate. Ask: can I take, chase or pin that defender?",
+      "arrows": ["b1h7r", "g5f6r"], "marks": ["h7!", "f6"] },
+    { "kind": "try",
+      "text": "White to move. Remove the defender.",
+      "moves": ["Bxf6"],
+      "hint": "Which piece is holding h7 together?",
+      "why": "Bxf6 takes the only defender of h7. If Black takes back, Qxh7 is mate. If not, your bishop on f6 is attacking their queen and still eyeing g7: Black loses heavy material either way." },
+    { "kind": "recap", "text": "Attack the king where only the king defends: h7 (or h2). Count your attackers against their defenders, and if one piece holds everything, take it, chase it or pin it. For the Greek gift, check all four parts of the pattern first." }
+  ]
+}

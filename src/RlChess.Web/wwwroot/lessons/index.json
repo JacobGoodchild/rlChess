@@ -318,6 +318,24 @@
     ]
   },
   {
+    "id": "king-attack",
+    "title": "Attacking the castled king",
+    "hook": "When h7 is weak: the bishop sacrifice, and taking the last defender.",
+    "band": 3,
+    "icon": "B",
+    "minutes": 6,
+    "leaks": [
+      "mating-attack",
+      "mate-missed",
+      "mate-against",
+      "missed-tactic"
+    ],
+    "themes": [
+      "kingsideAttack",
+      "sacrifice"
+    ]
+  },
+  {
     "id": "prophylaxis",
     "title": "Prophylaxis",
     "hook": "Ask what they want, then make it impossible.",

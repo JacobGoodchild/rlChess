@@ -471,7 +471,7 @@ file is rebuilt with `tools/make-puzzles.py` (instructions inside).
 
 ## Learn: lessons
 
-The *Learn* page has 23 short lessons, grouped by rating: Beginner (0–500), Improver (500–1000), Club player
+The *Learn* page has 24 short lessons, grouped by rating: Beginner (0–500), Improver (500–1000), Club player
 (1000–1500), Strong club (1500–2000) and Expert (2000+). Each lesson explains an idea on the board (with arrows
 and highlighted squares), shows it move by move (forward and back), then asks you to find the move yourself.
 If you play something else, Stockfish looks at *your* move and the coach says what it misses (for example "they

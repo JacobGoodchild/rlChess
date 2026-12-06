@@ -373,13 +373,13 @@ browser the background build of 188 games is ~7.6 s and the page opens in ~2 s (
   `ChessBoard` got `Arrows` and `Marks`.
 - **Checker:** `Arena lessons` (`src/RlChess.Arena/LessonsCommand.cs`): static checks, then Stockfish MultiPV over every
   legal move (depth 16) at every learner move in a try line. Answer must be within 8 win% of the best (or a mate);
-  equally good first moves not in `accept` are problems, later in the line only notes. Last run: 23 lessons,
-  118 steps, 37 try positions, 52 answers, all pass, 172 s.
+  equally good first moves not in `accept` are problems, later in the line only notes. Last run: 24 lessons,
+  124 steps, 39 try positions, 56 answers, all pass, 220 s.
 - **Gotcha: win% saturates.** In a position where one side is already +5, every move looks "as good". Try positions
   need roughly balanced material so only the idea wins (several lessons were redesigned for this). Re-running the
   checker can flip borderline cases (it caught the beginner promotion position this session: a king move also
   won). Re-run it after any engine or content change.
-- **Lesson counts:** Beginner 3, Improver 5, Club 10, Strong club 4, Expert 1. Club band is deepest because that's
+- **Lesson counts:** Beginner 3, Improver 5, Club 10, Strong club 5, Expert 1. Club band is deepest because that's
   the owner's level: blunder check, missed threats, discovered attacks, remove the defender, back rank, converting,
   king and pawn, clock, pawn races, punish their mistakes. Hanging pieces / forks / pins / skewers sit in Improver.
 - **In-lesson judging:** a move that isn't the stored answer is checked by the browser's Stockfish (200k nodes,
@@ -394,6 +394,6 @@ browser the background build of 188 games is ~7.6 s and the page opens in ~2 s (
   `puzzles.tsv`, which works but gives fewer choices for rarer themes (skewer, backRankMate).
 
 ### Ideas next
-- More Strong club / Expert content (attack on the castled king, bishop vs knight, minority attack, calculation drills).
+- More Strong club / Expert content ( bishop vs knight, minority attack, calculation drills).
 - Lessons for opening slips (a short one per common opening family the player actually plays).
 - A "review my lesson mistakes" queue, using the same spaced repetition as mistake puzzles.
