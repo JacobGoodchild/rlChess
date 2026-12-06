@@ -17,8 +17,8 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     /// <summary>Bump when the stored data's layout changes; older data is then cleared (the games are fetched again).</summary>
     public const int FormatVersion = 1;
     public const int DefaultMaxGames = 200;
-    /// <summary>Stockfish workers analysing at once (each is one browser thread).</summary>
-    public const int Workers = 2;
+    /// <summary>Stockfish workers analysing at once: one per CPU core, leaving one for the page (1 to 8).</summary>
+    public int Workers { get; private set; } = 2;
 
     private IJSObjectReference? _db;
     private Task? _loading;
@@ -49,6 +49,18 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     public int PositionsDone { get; private set; }
     public TimeSpan AnalysisTime { get; private set; }
     public int GamesDoneThisVisit { get; private set; }
+    private DateTime? _runStarted;
+    private int _doneAtStart;
+
+    /// <summary>Time left for the games still to analyse, from the speed so far in this run (null until measurable).</summary>
+    public TimeSpan? EstimateLeft()
+    {
+        if (_runStarted is not { } t0 || !Running) return null;
+        int done = GamesDoneThisVisit - _doneAtStart;
+        if (done < 2) return null;
+        double perGame = (DateTime.UtcNow - t0).TotalSeconds / done;
+        return TimeSpan.FromSeconds(perGame * Pending);
+    }
 
     /// <summary>The newest games (up to <see cref="MaxGames"/>), newest first.</summary>
     public List<CoachGameInfo> Games => _games.Values.Where(g => g.TimeClass != TimeClass.Daily)
@@ -275,7 +287,18 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         if (Running || PausedByUser || analysis.Error is not null) return;
         if (Pending == 0) return;
         var cts = _runCts = new CancellationTokenSource();
-        for (int i = 0; i < Workers; i++) _ = Work(i, cts.Token);
+        _runStarted = DateTime.UtcNow;
+        _doneAtStart = GamesDoneThisVisit;
+        _ = StartWorkers(cts.Token);
+        Changed();
+    }
+
+    private async Task StartWorkers(CancellationToken ct)
+    {
+        try { Workers = Math.Clamp(await (await Db()).InvokeAsync<int>("cores") - 1, 1, 8); }
+        catch (Exception) { Workers = 2; }
+        Console.WriteLine($"[rlChess] Coach: analysing with {Workers} Stockfish workers.");
+        for (int i = 0; i < Workers; i++) _ = Work(i, ct);
         Changed();
     }
 
@@ -308,8 +331,10 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
                         _games.Remove(next.Id);
                         continue;
                     }
+                    var sw = Stopwatch.StartNew();
                     var a = await CoachAnalyser.Run(pgn.Game, next.Me, _analysis.GetValueOrDefault(next.Id), engine, CoachBudget.Default,
-                        async partial => { _analysis[next.Id] = partial; await SaveAnalysis(next.Id, partial); }, ct);
+                        async partial => { _analysis[next.Id] = partial; await SaveAnalysis(next.Id, partial); }, ct, book.BookPlies(pgn.Game));
+                    Console.WriteLine($"[rlChess] Coach: game {next.Id} ({pgn.Game.Moves.Count} plies) in {sw.ElapsedMilliseconds} ms (worker {index}).");
                     _analysis[next.Id] = a;
                     Add(next, pgn, a, book);
                     GamesDoneThisVisit++;

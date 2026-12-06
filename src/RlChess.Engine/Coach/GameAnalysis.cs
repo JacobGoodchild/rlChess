@@ -101,9 +101,13 @@ public sealed class GameAnalysis
 }
 
 /// <summary>How hard Stockfish looks (see NOTES.md "Session 8" for the measurements behind these numbers).</summary>
-public sealed record CoachBudget(long QuickNodes, long DeepNodes)
+/// <param name="DecidedNodes">Nodes for positions after one that was already completely decided (±7 pawns or mate).</param>
+public sealed record CoachBudget(long QuickNodes, long DeepNodes, long DecidedNodes)
 {
-    public static readonly CoachBudget Default = new(QuickNodes: 30_000, DeepNodes: 300_000);
+    public static readonly CoachBudget Default = new(QuickNodes: 15_000, DeepNodes: 120_000, DecidedNodes: 6_000);
+
+    /// <summary>A position this lopsided (centipawns) is decided: a cheaper look is enough to keep it on track.</summary>
+    public const int Decided = 700;
 }
 
 /// <summary>Runs the two passes on one game: quick on every position, then deeper around the player's possible mistakes.</summary>
@@ -113,8 +117,9 @@ public static class CoachAnalyser
     /// Analyses <paramref name="game"/> for the player <paramref name="me"/>, continuing <paramref name="existing"/> if given.
     /// <paramref name="saved"/> is called now and then with the work so far, so a reload resumes rather than restarts.
     /// </summary>
+    /// <param name="bookPlies">The game's first moves that are known opening theory: those positions aren't analysed.</param>
     public static async Task<GameAnalysis> Run(Game game, Color me, GameAnalysis? existing, IAnalysisEngine engine, CoachBudget budget,
-        Func<GameAnalysis, Task>? saved, CancellationToken ct)
+        Func<GameAnalysis, Task>? saved, CancellationToken ct, int bookPlies = 0)
     {
         var a = existing ?? new GameAnalysis();
         if (a.Done) return a;
@@ -124,21 +129,35 @@ public static class CoachAnalyser
         positions.Add(p.Clone());
         foreach (var m in game.Moves) { p.MakeMove(m); positions.Add(p.Clone()); }
 
-        // Pass 1: every position, one line, few nodes.
+        // Pass 1: every position, one line, few nodes. Skipped: book positions (an even placeholder: book moves
+        // are never mistakes), and positions with a single legal move (their verdict is the next one's, flipped).
         var quick = new AnalysisLimit(Lines: 1, Nodes: budget.QuickNodes);
+        var cheap = new AnalysisLimit(Lines: 1, Nodes: budget.DecidedNodes);
         while (a.Quick.Count < n + 1) a.Quick.Add(null);
+        var forced = new List<int>();
         for (int ply = 0; ply <= n; ply++)
         {
             if (a.Quick[ply] is not null) continue;
             ct.ThrowIfCancellationRequested();
-            a.Quick[ply] = await engine.AnalyseAsync(positions[ply], quick, null, ct);
+            if (ply < bookPlies) { a.Quick[ply] = new PositionEval(EvalScore.FromCentipawns(0), game.Moves[ply]); continue; }
+            if (ply < n && positions[ply].GetLegalMoves().Count == 1) { forced.Add(ply); continue; }
+            bool decided = ply > 0 && a.Quick[ply - 1] is { } prev && (prev.Score.IsMate || Math.Abs(prev.Score.Centipawns) >= CoachBudget.Decided);
+            a.Quick[ply] = await engine.AnalyseAsync(positions[ply], decided ? cheap : quick, null, ct);
             if (ply % 20 == 19 && saved is not null) await saved(a);
+        }
+        for (int i = forced.Count - 1; i >= 0; i--)
+        {
+            int ply = forced[i];
+            var next = a.Quick[ply + 1];
+            var score = next is null ? EvalScore.FromCentipawns(0) : PlayerAnalysis.Finished(positions[ply + 1]) is { } done && done.Score.Mate == 0
+                ? EvalScore.MateIn(1) : next.Score.Mate is int m ? EvalScore.MateIn(m > 0 ? -m : -m + 1) : next.Score.Negate();
+            a.Quick[ply] = new PositionEval(score, game.Moves[ply]) { Line = [game.Moves[ply]] };
         }
 
         // Pass 2: his moves that look like mistakes (or missed chances) get a deeper look, before and after.
         var deep2 = new AnalysisLimit(Lines: 2, Nodes: budget.DeepNodes);
         var deep1 = new AnalysisLimit(Lines: 1, Nodes: budget.DeepNodes);
-        foreach (int ply in Flagged(game, me, positions, a))
+        foreach (int ply in Flagged(game, me, positions, a).Where(p => p >= bookPlies))
         {
             ct.ThrowIfCancellationRequested();
             if (!a.Deep.ContainsKey(ply)) a.Deep[ply] = await engine.AnalyseAsync(positions[ply], deep2, null, ct);

@@ -399,10 +399,8 @@
 
     private string? EstimateLeft()
     {
-        if (Coach.GamesDoneThisVisit < 2) return null;
-        // Time per game so far this visit, with two games analysed at once.
-        double perGame = Coach.AnalysisTime.TotalSeconds / Coach.GamesDoneThisVisit / CoachSession.Workers;
-        double secs = perGame * Coach.Pending;
+        if (Coach.EstimateLeft() is not { } left) return null;
+        double secs = left.TotalSeconds;
         return secs < 90 ? "a minute" : secs < 3600 ? $"{secs / 60:0} min" : $"{secs / 3600:0.0} h";
     }
 

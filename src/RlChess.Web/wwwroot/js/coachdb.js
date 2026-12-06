@@ -63,6 +63,9 @@ export async function clearAll() {
   });
 }
 
+// How many CPU cores the browser reports (for the number of Stockfish workers).
+export function cores() { return navigator.hardwareConcurrency || 2; }
+
 // Reads a file the user picked (PGN or a Coach backup) as text.
 export function readFile(input) {
   const file = input.files && input.files[0];
