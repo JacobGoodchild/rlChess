@@ -342,4 +342,11 @@ A disabled "Lessons (soon)" tab marks where part 2 goes.
 
 A new player's dashboard is useful after ~15 s (8 games in 18 s). On a typical 8-core laptop (7 workers)
 expect roughly twice this speed. New games after a day's play: the sync stops at the first known game, and a
-handful of new games take seconds. 200-game run: see below.
+handful of new games take seconds.
+
+**200 games** (test history = the 40 games repeated, so Stockfish's hash makes this a little flattering):
+first result 6 s, all 200 in 8 min 56 s (~22 games a minute on 3 workers; expect ~4 min with 7). Clicking a
+filter while analysing: 60–170 ms. **Opening the Coach with 200 analysed games:** 11.4 s before (every game's
+findings rebuilt first), now 1.9 s: the newest 12 are built before the page shows, the rest (~10 s) in the
+background (`_toBuild`: they count as analysed and the workers skip them). Building is ~50 ms a game in WASM:
+the next thing to speed up if histories grow to 1000 (e.g. store the findings, not just the evals).

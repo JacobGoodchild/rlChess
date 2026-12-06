@@ -92,7 +92,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     private List<CoachGameInfo>? _gamesCache;
     private int _gamesCacheCount = -1, _gamesCacheMax;
 
-    public int AnalysedCount => Games.Count(g => _built.ContainsKey(g.Id));
+    public int AnalysedCount => Games.Count(g => _built.ContainsKey(g.Id) || _toBuild.Contains(g.Id));
     public bool IsAnalysed(string id) => _built.ContainsKey(id);
     public AnalysedGame? Get(string id) => _built.GetValueOrDefault(id);
     public IEnumerable<AnalysedGame> Analysed => Games.Select(g => _built.GetValueOrDefault(g.Id)).OfType<AnalysedGame>();
@@ -130,20 +130,56 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
 
         var stored = await All("analysis");
         var book = await openings.LoadAsync();
-        for (int i = 0; i < stored.Keys.Length; i++)
+        // Newest first; the first few are built before the page shows, the rest just after (in the background),
+        // so a big history opens quickly. Building is what costs time (replaying every move through the rules).
+        var order = Enumerable.Range(0, stored.Keys.Length)
+            .Where(i => _games.ContainsKey(stored.Keys[i]))
+            .OrderByDescending(i => _games[stored.Keys[i]].EndUtc).ToList();
+        var later = new List<(CoachGameInfo Info, string Stored)>();
+        foreach (int i in order)
         {
-            if (!_games.TryGetValue(stored.Keys[i], out var info)) continue;
-            try
-            {
-                var pgn = Pgn.Parse(info.Pgn);
-                if (GameAnalysis.Decode(stored.Values[i], pgn.Game) is not { } a) continue;
-                _analysis[info.Id] = a;
-                if (a.Done) Add(info, pgn, a, book);
-            }
-            catch (FormatException e) { Console.WriteLine($"[rlChess] Skipped stored analysis: {e.Message}"); }
-            if (i % 10 == 9) await Task.Yield();
+            var info = _games[stored.Keys[i]];
+            if (!stored.Values[i].StartsWith($"v{GameAnalysis.CurrentVersion}|1|")) { LoadOne(info, stored.Values[i], book); continue; } // unfinished: keep for resuming
+            if (_built.Count < FirstBuild) LoadOne(info, stored.Values[i], book);
+            else { later.Add((info, stored.Values[i])); _toBuild.Add(info.Id); }
+            if (_built.Count % 10 == 9) await Task.Yield();
         }
         Changed();
+        if (later.Count > 0) _ = BuildLater(later, book, _generation);
+    }
+
+    /// <summary>Games built before the Coach shows (the rest follow in the background).</summary>
+    private const int FirstBuild = 12;
+    /// <summary>Stored, finished analyses not built yet (they count as analysed; the workers skip them).</summary>
+    private readonly HashSet<string> _toBuild = new();
+    public bool Building => _toBuild.Count > 0;
+
+    private void LoadOne(CoachGameInfo info, string stored, OpeningBook? book)
+    {
+        try
+        {
+            var pgn = Pgn.Parse(info.Pgn);
+            if (GameAnalysis.Decode(stored, pgn.Game) is not { } a) return;
+            _analysis[info.Id] = a;
+            if (a.Done) Add(info, pgn, a, book);
+        }
+        catch (FormatException e) { Console.WriteLine($"[rlChess] Skipped stored analysis: {e.Message}"); }
+    }
+
+    private async Task BuildLater(List<(CoachGameInfo Info, string Stored)> later, OpeningBook? book, int gen)
+    {
+        var sw = Stopwatch.StartNew();
+        int n = 0;
+        foreach (var (info, stored) in later)
+        {
+            if (gen != _generation) return;
+            await Task.Yield();
+            LoadOne(info, stored, book);
+            _toBuild.Remove(info.Id);
+            if (++n % 25 == 0) Changed();
+        }
+        Changed();
+        Console.WriteLine($"[rlChess] Coach: built {n} more stored games in {sw.ElapsedMilliseconds} ms.");
     }
 
     private async Task LoadProfiles(IJSObjectReference db)
@@ -205,7 +241,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         }
         Pause();
         _generation++;
-        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _inProgress.Clear();
+        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _inProgress.Clear(); _toBuild.Clear();
         LastSync = null; SyncMessage = SyncError = null; NewGames = 0; MaxGames = DefaultMaxGames;
         LastPracticeDay = null; PracticeStreak = 0;
         PausedByUser = false; // a pause was for the other player
@@ -234,7 +270,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         await (await Db()).InvokeVoidAsync("drop", p.Db);
         if (!wasActive) { await SaveProfiles(Username); Changed(); return; }
         if (_profiles.Count > 0) { await SwitchTo(_profiles[0].User); return; }
-        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear();
+        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _toBuild.Clear(); _generation++;
         Username = ""; LastSync = null; SyncMessage = SyncError = null;
         await (await Db()).InvokeVoidAsync("use", FirstDb);
         await SaveProfiles("");
@@ -454,7 +490,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     // ================================================================== analysis
 
     /// <summary>Games still to analyse, newest first.</summary>
-    public int Pending => Games.Count(g => !_built.ContainsKey(g.Id));
+    public int Pending => Games.Count(g => !_built.ContainsKey(g.Id) && !_toBuild.Contains(g.Id));
 
     /// <summary>Starts (or resumes) the background analysis. Newest games first; two at a time.</summary>
     public void Start()
@@ -494,7 +530,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         {
             while (!ct.IsCancellationRequested && gen == _generation)
             {
-                var next = Games.FirstOrDefault(g => !_built.ContainsKey(g.Id) && !_inProgress.Contains(g.Id));
+                var next = Games.FirstOrDefault(g => !_built.ContainsKey(g.Id) && !_toBuild.Contains(g.Id) && !_inProgress.Contains(g.Id));
                 if (next is null) break;
                 _inProgress.Add(next.Id);
                 try
@@ -659,7 +695,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         var db = await Db();
         await db.InvokeVoidAsync("clearAll");
         await db.InvokeVoidAsync("put", "meta", "format", FormatVersion.ToString());
-        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear();
+        _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _toBuild.Clear(); _generation++;
         LastSync = null;
         SyncMessage = SyncError = null;
         if (keepUsername && Username.Length > 0) await db.InvokeVoidAsync("put", "meta", "username", Username);
@@ -711,7 +747,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
                 var props = obj.EnumerateObject().ToList();
                 await db.InvokeVoidAsync("putMany", store, props.Select(p => p.Name).ToArray(), props.Select(p => p.Value.GetString() ?? "").ToArray());
             }
-            _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear();
+            _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _toBuild.Clear(); _generation++;
             _loading = null;
             await LoadAsync();
             return null;

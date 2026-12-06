@@ -94,7 +94,7 @@
                 {
                     <div class="progress-row">
                         <div class="progress"><i style="width:@(100.0 * done / total)%"></i></div>
-                        <span class="progress-text">Analysed @done / @total@(Coach.Running && done < total && EstimateLeft() is { } left ? $" · about {left} left" : "")</span>
+                        <span class="progress-text">Analysed @done / @total@(Coach.Building ? " · loading older games…" : "")@(Coach.Running && done < total && EstimateLeft() is { } left ? $" · about {left} left" : "")</span>
                         @if (done < total)
                         {
                             @if (Coach.Running) { <button class="text-btn" @onclick="Pause">Pause</button> }
