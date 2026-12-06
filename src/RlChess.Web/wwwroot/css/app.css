@@ -1596,3 +1596,11 @@ kbd { font: 11px var(--font); border: 1px solid var(--line); border-bottom-width
 .duel-text span:nth-child(2) { color: #2a78d6; }
 .duel-text span:nth-child(3) { color: #eb6834; }
 .duel-num { white-space: nowrap; }
+@media (min-width: 761px) {
+    .coach-dash svg.gauge { max-width: 138px; }
+    .gauge-sub { min-height: 0; }
+    .dash-grid { gap: 10px; }
+    .card { padding: 10px 14px; }
+    .col-chart { height: 130px; }
+    .leak-card p { margin: 4px 0; }
+}
