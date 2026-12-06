@@ -75,8 +75,22 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     }
 
     /// <summary>The newest games (up to <see cref="MaxGames"/>), newest first.</summary>
-    public List<CoachGameInfo> Games => _games.Values.Where(g => g.TimeClass != TimeClass.Daily)
-        .OrderByDescending(g => g.EndUtc).Take(MaxGames).ToList();
+    public List<CoachGameInfo> Games
+    {
+        get
+        {
+            // Cached: the page asks many times per refresh. Rebuilt when the set of games (or the limit) changes.
+            if (_gamesCache is null || _gamesCacheCount != _games.Count || _gamesCacheMax != MaxGames)
+            {
+                _gamesCache = _games.Values.Where(g => g.TimeClass != TimeClass.Daily).OrderByDescending(g => g.EndUtc).Take(MaxGames).ToList();
+                _gamesCacheCount = _games.Count;
+                _gamesCacheMax = MaxGames;
+            }
+            return _gamesCache;
+        }
+    }
+    private List<CoachGameInfo>? _gamesCache;
+    private int _gamesCacheCount = -1, _gamesCacheMax;
 
     public int AnalysedCount => Games.Count(g => _built.ContainsKey(g.Id));
     public bool IsAnalysed(string id) => _built.ContainsKey(id);
@@ -194,6 +208,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         _games.Clear(); _analysis.Clear(); _built.Clear(); _cards.Clear(); _seen.Clear(); _inProgress.Clear();
         LastSync = null; SyncMessage = SyncError = null; NewGames = 0; MaxGames = DefaultMaxGames;
         LastPracticeDay = null; PracticeStreak = 0;
+        _others.Clear();
         var db = await Db();
         await db.InvokeVoidAsync("use", p.Db);
         await SaveProfiles(p.User);
@@ -223,6 +238,39 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         await (await Db()).InvokeVoidAsync("use", FirstDb);
         await SaveProfiles("");
         Changed();
+    }
+
+    private readonly Dictionary<string, List<AnalysedGame>> _others = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Another profile's analysed games (read from its database, not switched to), for comparing. Cached for the visit.</summary>
+    public async Task<List<AnalysedGame>> GamesOf(string user)
+    {
+        if (user.Equals(Username, StringComparison.OrdinalIgnoreCase)) return Analysed.ToList();
+        if (_others.TryGetValue(user, out var cached)) return cached;
+        var p = _profiles.FirstOrDefault(x => x.User.Equals(user, StringComparison.OrdinalIgnoreCase));
+        var list = new List<AnalysedGame>();
+        if (p is null) return list;
+        var db = await Db();
+        var games = await db.InvokeAsync<string[]>("allFrom", p.Db, "games");
+        var analyses = await db.InvokeAsync<string[]>("allFrom", p.Db, "analysis");
+        var infos = new Dictionary<string, CoachGameInfo>();
+        for (int i = 0; i + 1 < games.Length; i += 2)
+            try { var g = CoachGameInfo.FromJson(games[i + 1]); infos[g.Id] = g; } catch (Exception) { }
+        var book = await openings.LoadAsync();
+        for (int i = 0; i + 1 < analyses.Length; i += 2)
+        {
+            if (!infos.TryGetValue(analyses[i], out var info) || info.TimeClass == TimeClass.Daily) continue;
+            try
+            {
+                var pgn = Pgn.Parse(info.Pgn);
+                if (GameAnalysis.Decode(analyses[i + 1], pgn.Game) is { Done: true } a) list.Add(AnalysedGame.Build(info, pgn, a, book));
+            }
+            catch (FormatException) { }
+            if (i % 20 == 18) await Task.Yield();
+        }
+        list = list.OrderByDescending(g => g.When).Take(MaxGames).ToList();
+        _others[user] = list;
+        return list;
     }
 
     private static string SafeName(string s) => new(s.ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' ? c : '_').ToArray());
@@ -256,6 +304,7 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
     private void Changed()
     {
         _reports.Clear();
+        _gamesCache = null;
         Version++;
     }
 

@@ -1570,3 +1570,29 @@ kbd { font: 11px var(--font); border: 1px solid var(--line); border-bottom-width
 .confetti i:nth-child(5n+2) { animation-name: fall-left; }
 .confetti i:nth-child(2n) { top: -30px; }
 @keyframes fall-left { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(-60px, 380px) rotate(-420deg); } }
+.head-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.compare-pick { margin-bottom: 10px; }
+.duel-head { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; font-weight: 700; color: var(--text-strong); margin: 6px 0 10px; }
+.duel-head .me { color: #2a78d6; text-align: right; }
+.duel-head .them { color: #eb6834; }
+.duel-head .vs { color: var(--text-dim); font-weight: 400; font-size: 12px; }
+.duel { margin-bottom: 10px; }
+.duel-label { text-align: center; font-size: 12px; color: var(--text-dim); margin-bottom: 3px; }
+.duel-row { display: grid; grid-template-columns: 66px 1fr 1fr 66px; gap: 4px; align-items: center; }
+.duel-num { font-variant-numeric: tabular-nums; color: var(--text); font-size: 14px; }
+.duel-num:first-child { text-align: right; }
+.duel-num.win { color: var(--text-strong); font-weight: 700; }
+.duel-num.win::after { content: " ★"; color: var(--tone-fair); font-size: 11px; }
+.duel-num:first-child.win::after { content: ""; }
+.duel-num:first-child.win::before { content: "★ "; color: var(--tone-fair); font-size: 11px; }
+.duel-bar { height: 12px; background: var(--panel-2); display: flex; overflow: hidden; }
+.duel-bar.left { justify-content: flex-end; border-radius: 3px 0 0 3px; }
+.duel-bar.right { border-radius: 0 3px 3px 0; }
+.duel-bar.left i { background: #2a78d6; }
+.duel-bar.right i { background: #eb6834; }
+.duel-bar i { display: block; height: 100%; }
+.duel-text { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 13px; }
+.duel-text div { display: grid; grid-template-columns: 100px 1fr 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.duel-text span:nth-child(2) { color: #2a78d6; }
+.duel-text span:nth-child(3) { color: #eb6834; }
+.duel-num { white-space: nowrap; }

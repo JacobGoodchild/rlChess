@@ -77,6 +77,7 @@
                                 </div>
                             }
                             <button class="profile-add" @onclick="StartAdding">+ Add a player</button>
+                            @if (Coach.Profiles.Count >= 2) { <button class="profile-add" @onclick="() => OpenCompare(null)">⇄ Compare players</button> }
                         </div>
                     }
                 </div>
@@ -103,6 +104,8 @@
                 }
                 @if (Coach.EngineError is { } ee) { <div class="note bad-text">Stockfish stopped: @ee</div> }
             </div>
+            <div class="head-right">
+            @if (Coach.Profiles.Count >= 2) { <button class="btn small" @onclick="() => OpenCompare(null)" title="Compare with another player you've added">⇄ Compare</button> }
             <div class="segmented class-filter">
                 <button class="seg @(_class is null ? "chosen" : "")" @onclick="() => SetClass(null)">All</button>
                 @foreach (var tc in new[] { TimeClass.Bullet, TimeClass.Blitz, TimeClass.Rapid })
@@ -110,6 +113,7 @@
                     bool has = Coach.Analysed.Any(g => g.Info.TimeClass == tc);
                     <button class="seg @(_class == tc ? "chosen" : "")" disabled="@(!has)" @onclick="() => SetClass(tc)">@tc</button>
                 }
+            </div>
             </div>
         </header>
 
@@ -561,6 +565,77 @@
             }
         </div>
         <p class="note">"Other (positional)" is what no rule could name for sure: slow, quiet mistakes.</p>
+    };
+
+    // ================================================================== compare with a friend
+
+    private string? _compareWith;
+    private CoachReport? _compareReport;
+    private bool _compareLoading;
+
+    private async Task OpenCompare(string? other)
+    {
+        _profilesOpen = false;
+        var others = Coach.Profiles.Where(p => !p.Equals(Coach.Username, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (others.Count == 0) return;
+        _compareWith = other ?? (_compareWith is { } c && others.Contains(c) ? c : others[0]);
+        _compareLoading = true;
+        _compareReport = null;
+        _drawer = new DrawerContent("Compare players", "Same time control filter as the dashboard. Each player's own analysed games.", CompareBody(others));
+        StateHasChanged();
+        var games = await Coach.GamesOf(_compareWith);
+        _compareReport = CoachReport.Build(games, _class);
+        _compareLoading = false;
+        _drawer = _drawer with { };
+    }
+
+    private RenderFragment CompareBody(List<string> others) => __builder =>
+    {
+        <div class="chips-row compare-pick">
+            @foreach (var o in others)
+            {
+                <button class="chip small @(o == _compareWith ? "chosen" : "")" @onclick="() => OpenCompare(o)">@o</button>
+            }
+        </div>
+        @if (_compareLoading || _compareReport is null) { <p class="note"><span class="spinner inline"></span> Reading @_compareWith's games…</p> }
+        else
+        {
+            var a = Coach.Report(_class);
+            var b = _compareReport;
+            <div class="duel-head"><span class="me">@Coach.Username</span><span class="vs">vs</span><span class="them">@_compareWith</span></div>
+            @Duel("Games analysed", a.Games.Count, b.Games.Count, "0", null)
+            @Duel("Score", Score(a), Score(b), "0'%'", true)
+            @Duel("Accuracy", a.Accuracy, b.Accuracy, "0'%'", true)
+            @Duel("Converting", Rate(a.Converted, a.HadWinning.Count), Rate(b.Converted, b.HadWinning.Count), "0'%'", true)
+            @Duel("Saving", Rate(a.Saved, a.HadLosing.Count), Rate(b.Saved, b.HadLosing.Count), "0'%'", true)
+            @Duel("Blunders per game", Per(a.Findings.Count(f => f.IsBlunder), a.Games.Count), Per(b.Findings.Count(f => f.IsBlunder), b.Games.Count), "0.0", false)
+            @Duel("Mistakes when low on time (per 100 moves)", a.Clock.Count > 0 && a.Clock[^1].Moves > 0 ? a.Clock[^1].Rate : null, b.Clock.Count > 0 && b.Clock[^1].Moves > 0 ? b.Clock[^1].Rate : null, "0.0", false)
+            <div class="duel-text">
+                <div><b>#1 leak</b><span>@(a.Focus is { } fa ? Leaks.Title(fa.Leak) : "–")</span><span>@(b.Focus is { } fb ? Leaks.Title(fb.Leak) : "–")</span></div>
+                <div><b>Loses most to</b><span>@(a.LossCauses.FirstOrDefault()?.Title ?? "–")</span><span>@(b.LossCauses.FirstOrDefault()?.Title ?? "–")</span></div>
+            </div>
+            <p class="note">Only a rough guide: you may play different time controls and opponents.</p>
+        }
+    };
+
+    private static double? Score(CoachReport r) => r.Games.Count == 0 ? null : 100 * r.Games.Average(g => g.Info.Score);
+    private static double? Rate(int part, int whole) => whole == 0 ? null : 100.0 * part / whole;
+    private static double? Per(int n, int games) => games == 0 ? null : (double)n / games;
+
+    /// <summary>One number for both players, as two bars meeting in the middle; the better one is marked.</summary>
+    private static RenderFragment Duel(string label, double? a, double? b, string format, bool? higherIsBetter) => __builder =>
+    {
+        double max = Math.Max(Math.Max(a ?? 0, b ?? 0), 0.0001);
+        int better = higherIsBetter is not bool hib || a is not double x || b is not double y || Math.Abs(x - y) < max * 0.03 ? 0 : (hib ? x > y : x < y) ? 1 : 2;
+        <div class="duel">
+            <div class="duel-label">@label</div>
+            <div class="duel-row">
+                <span class="duel-num @(better == 1 ? "win" : "")">@(a is double av ? av.ToString(format) : "–")</span>
+                <span class="duel-bar left"><i style="width:@(100 * (a ?? 0) / max)%"></i></span>
+                <span class="duel-bar right"><i style="width:@(100 * (b ?? 0) / max)%"></i></span>
+                <span class="duel-num @(better == 2 ? "win" : "")">@(b is double bv ? bv.ToString(format) : "–")</span>
+            </div>
+        </div>
     };
 
     private static RenderFragment Empty() => __builder => { <p class="note">Nothing here yet.</p> };

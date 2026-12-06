@@ -94,3 +94,21 @@ export function drop(name) {
 // The profile list (small, so localStorage).
 export function loadProfiles() { return localStorage.getItem("rlchess-coach-profiles"); }
 export function saveProfiles(json) { localStorage.setItem("rlchess-coach-profiles", json); }
+
+// Every key and value of a store in another profile's database (for comparing two players), flat like all().
+export function allFrom(name, store) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => { for (const s of STORES) if (!req.result.objectStoreNames.contains(s)) req.result.createObjectStore(s); };
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      const flat = [];
+      const tx = db.transaction(store, "readonly");
+      const cur = tx.objectStore(store).openCursor();
+      cur.onsuccess = () => { const c = cur.result; if (c) { flat.push(String(c.key), String(c.value)); c.continue(); } };
+      tx.oncomplete = () => { db.close(); resolve(flat); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
