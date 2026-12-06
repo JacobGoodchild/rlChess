@@ -41,6 +41,8 @@ public static class CoachText
                 $"They had just made a mistake, and {f.Played} let it go ({evalBefore} before, {evalAfter} after). {f.Best} kept the advantage.",
             Leak.Endgame =>
                 $"Endgame slip: {f.Played} ({evalBefore} before, {evalAfter} after). {f.Best} was better.",
+            Leak.OpeningSlip =>
+                $"Opening slip: {f.Played} ({evalBefore} before, {evalAfter} after) handed over the opening. {f.Best} was better.",
             Leak.MissedTactic when eb.Score.Mate is int m && m > 0 =>
                 $"You had {f.Best}{MotifNote(d.Motif)}, which forces mate in {m}. You played {f.Played} instead.",
             Leak.MissedTactic =>

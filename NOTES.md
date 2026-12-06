@@ -330,7 +330,10 @@ A disabled "Lessons (soon)" tab marks where part 2 goes.
 - **Detectors:** new `Pin` cause (`Tactics.NewPin`: the reply pins a 3+ piece to the king, or to something
   worth more when the material really goes; not when the pinner can just be taken) and `Board.LongLineGain`
   (material at the last calm point within 16 half-moves, trusted only when Stockfish has the opponent
-  ≥ +1.5): catches losses that come after a quiet move or two. PV kept up to 20 half-moves.
+  ≥ +1.5): catches losses that come after a quiet move or two. PV kept up to 20 half-moves. New
+  `OpeningSlip` cause: a quiet mistake (no tactic) in the first 10 moves. On the 40 test games: "Other" went
+  from 73 to 53 of 210 mistakes (35% → 25%). What's left is mostly quiet middlegame moves and losses the
+  stored Stockfish line is too short to show (cheap searches give short lines).
 
 ### Speed (measured in this sandbox: 4 cores → 3 Stockfish workers, 40 test games of ~80 half-moves)
 

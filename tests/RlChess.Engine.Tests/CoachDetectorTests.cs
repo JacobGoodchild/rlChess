@@ -275,7 +275,7 @@ public class CoachDetectorTests
         var d = Detector.Classify(before, played, Eval(before, 300, "f1b5"), Eval(after, 0, "g8f6"), MoveLabel.Miss);
         Assert.Equal(Leak.MissedChance, d.Cause);
         var plain = Detector.Classify(before, played, Eval(before, 300, "f1b5"), Eval(after, 0, "g8f6"), MoveLabel.Mistake);
-        Assert.Equal(Leak.Other, plain.Cause);
+        Assert.Equal(Leak.OpeningSlip, plain.Cause); // move 3, no tactic: a quiet opening slip
     }
 
     [Fact]

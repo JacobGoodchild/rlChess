@@ -26,6 +26,8 @@ public enum Leak
     MissedChance,
     /// <summary>A mistake in the endgame that isn't a tactic: technique (king activity, pawn moves, trades).</summary>
     Endgame,
+    /// <summary>A quiet mistake in the first moves (no tactic): development, pawn moves, the queen out too early.</summary>
+    OpeningSlip,
     /// <summary>A mistake the detectors couldn't name confidently.</summary>
     Other,
 }
@@ -37,7 +39,7 @@ public static class Leaks
         Leak.HungPiece => "hung-piece", Leak.MissedThreat => "missed-threat", Leak.TacticAgainst => "tactic-against",
         Leak.MissedTactic => "missed-tactic", Leak.ThrewWin => "threw-win", Leak.TimeTrouble => "time-trouble",
         Leak.LostMaterial => "lost-material", Leak.MatingAttack => "mating-attack", Leak.PawnRace => "pawn-race",
-        Leak.MissedChance => "missed-chance", Leak.Endgame => "endgame", _ => "other",
+        Leak.MissedChance => "missed-chance", Leak.Endgame => "endgame", Leak.OpeningSlip => "opening-slip", _ => "other",
     };
 
     public static Leak FromId(string id) => Enum.GetValues<Leak>().FirstOrDefault(l => l != Leak.None && Id(l) == id, Leak.None);
@@ -55,6 +57,7 @@ public static class Leaks
         Leak.PawnRace => "Losing pawn races",
         Leak.MissedChance => "Not punishing their mistakes",
         Leak.Endgame => "Endgame technique",
+        Leak.OpeningSlip => "Opening slips",
         _ => "Other (positional)",
     };
 
@@ -62,7 +65,7 @@ public static class Leaks
     public static readonly Leak[] Causes =
     [
         Leak.HungPiece, Leak.MissedThreat, Leak.TacticAgainst, Leak.LostMaterial, Leak.MatingAttack, Leak.PawnRace,
-        Leak.MissedTactic, Leak.MissedChance, Leak.Endgame, Leak.Other,
+        Leak.MissedTactic, Leak.MissedChance, Leak.Endgame, Leak.OpeningSlip, Leak.Other,
     ];
 
     /// <summary>Id for a motif seen from one side: "fork-against" (he fell for it) or "fork-missed" (he missed it).</summary>
@@ -95,6 +98,7 @@ public static class Detector
         if (d.Cause != Leak.Other) return d;
         if (label == MoveLabel.Miss) return d with { Cause = Leak.MissedChance };
         if (Phases.Of(before) == GamePhase.Endgame) return d with { Cause = Leak.Endgame };
+        if (Phases.Of(before) == GamePhase.Opening) return d with { Cause = Leak.OpeningSlip };
         return d;
     }
 

@@ -425,7 +425,8 @@ move, with the review's badges and eval bar).
 **The "why"** comes from hand-written rules, not AI. Each mistake gets one main cause: a hanging piece, a
 threat that was already there, a named tactic against you (fork, pin, skewer, discovered attack, back-rank
 mate, short mate), material lost to a forcing line, a mating attack, a lost pawn race, a missed win of your
-own, not punishing the opponent's mistake, or endgame technique. What no rule can name for sure is "other
+own, not punishing the opponent's mistake, an opening slip (a quiet mistake in the first ten moves) or endgame
+technique. What no rule can name for sure is "other
 (positional)". "Threw away a win" and "low on time" aren't causes: they show in the Converting gauge and the
 Time card. Thresholds are in `src/RlChess.Engine/Coach/CoachThresholds.cs`; the rules and their tests are in
 `Coach/Detector.cs`, `Coach/Tactics.cs` and `tests/.../CoachDetectorTests.cs`.
