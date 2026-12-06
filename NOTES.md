@@ -363,3 +363,37 @@ browser the background build of 188 games is ~7.6 s and the page opens in ~2 s (
 - Every move gets one or two plain sentences under the accuracy line (`Coach/MoveExplainer.cs`): good moves get a short note, mistakes, misses and blunders reuse the Coach's detectors to say why, inaccuracies just name the better move.
 - Label fixes found on Morphy's Opera Game: (1) when the engine's own first choice was played but the search after it scores much lower, that position is analysed again deeper (depth +6, 3× time) before the move is blamed (15.Bxd7+ was a "blunder" before, now Best); (2) the engine's second choice keeps the score the same search gave it; (3) "Great" compares the best and second-best moves from the same search, needs a 12% gap, and skips mate-in-one and obvious captures; (4) walking into a forced mate is always a Blunder; (5) a sacrifice that forces mate is Brilliant even in a won position (16.Qb8+); (6) a trade (Bxf3 Qxf3) is no longer called a hanging piece (also fixes this in the Coach).
 - Review labels can still differ a little between runs: the review search is time-limited (1.5 s a position), so busy computers search less deeply.
+
+## Session 10 (6 Dec 2026): Learn (part 3, lessons)
+
+- **Format and code:** `src/RlChess.Engine/Lessons/` (`Lesson.cs` model and JSON parser, `LessonCheck.cs` static
+  checks, `LessonProgress.cs` progress record, mastery rule and "For you" recommendations). Lessons are data in
+  `wwwroot/lessons/*.json` + `index.json`. Web: `Services/LessonLibrary.cs` (loading, mistake counts from a
+  CoachReport, exercise picking, the check-up quiz), `Pages/LearnPage.razor`, `Pages/LessonPage.razor` (player),
+  `ChessBoard` got `Arrows` and `Marks`.
+- **Checker:** `Arena lessons` (`src/RlChess.Arena/LessonsCommand.cs`): static checks, then Stockfish MultiPV over every
+  legal move (depth 16) at every learner move in a try line. Answer must be within 8 win% of the best (or a mate);
+  equally good first moves not in `accept` are problems, later in the line only notes. Last run: 23 lessons,
+  118 steps, 37 try positions, 52 answers, all pass, 172 s.
+- **Gotcha: win% saturates.** In a position where one side is already +5, every move looks "as good". Try positions
+  need roughly balanced material so only the idea wins (several lessons were redesigned for this). Re-running the
+  checker can flip borderline cases (it caught the beginner promotion position this session: a king move also
+  won). Re-run it after any engine or content change.
+- **Lesson counts:** Beginner 3, Improver 5, Club 10, Strong club 4, Expert 1. Club band is deepest because that's
+  the owner's level: blunder check, missed threats, discovered attacks, remove the defender, back rank, converting,
+  king and pawn, clock, pawn races, punish their mistakes. Hanging pieces / forks / pins / skewers sit in Improver.
+- **In-lesson judging:** a move that isn't the stored answer is checked by the browser's Stockfish (200k nodes,
+  cached). Within 3 win% of the best counts as solved; otherwise `MoveExplainer.WhyNot` gives the reason and a red
+  arrow shows the refutation. Hint after 2 misses.
+- **Progress:** meta key `lessons` in the Coach profile's IndexedDB (so it's in Export/Import), one line per lesson.
+  Mastered = done + best round of ≥ 6 exercises at ≥ 80% first-time.
+- **Check-up:** `learn/checkup` builds a quiz from the first short try of two lessons per band (0–3); one attempt each;
+  suggests the first band with a miss. Shown as a card on Learn until the first lesson is done.
+- **Puzzle themes:** `tools/make-puzzles.py` now also writes `wwwroot/puzzles/<theme>.tsv` for the themes the lesson
+  files use. Not built yet (the lichess download is blocked from the sandbox); exercises fall back to filtering
+  `puzzles.tsv`, which works but gives fewer choices for rarer themes (skewer, backRankMate).
+
+### Ideas next
+- More Strong club / Expert content (attack on the castled king, bishop vs knight, minority attack, calculation drills).
+- Lessons for opening slips (a short one per common opening family the player actually plays).
+- A "review my lesson mistakes" queue, using the same spaced repetition as mistake puzzles.

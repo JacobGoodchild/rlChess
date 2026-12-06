@@ -469,6 +469,47 @@ Without `--bot`, the `puzzles` command tests all your bots and saves `wwwroot/pu
 page's *Puzzles* column (this also happens automatically on GitHub after a bot change). The puzzle
 file is rebuilt with `tools/make-puzzles.py` (instructions inside).
 
+## Learn: lessons
+
+The *Learn* page has 23 short lessons, grouped by rating: Beginner (0–500), Improver (500–1000), Club player
+(1000–1500), Strong club (1500–2000) and Expert (2000+). Each lesson explains an idea on the board (with arrows
+and highlighted squares), shows it move by move (forward and back), then asks you to find the move yourself.
+If you play something else, Stockfish looks at *your* move and the coach says what it misses (for example "they
+were threatening Qc1#, and Nb6 didn't stop it"). A different move that's just as good counts. A hint appears after
+the second miss, and *Show me* plays the answer. Then a short recap, and a round of 8 exercises: lichess puzzles
+of that theme near your rating, plus up to 3 positions from your own Coach games where you made that kind of
+mistake. Solve 80% of a round of 6 or more first time and the lesson is *mastered* (★).
+
+- **For you:** with a Coach player loaded, the top row suggests the lessons for the mistakes you make most
+  ("25 × hanging pieces in your games"). The Coach's leak cards, mistake types and the Today session link to the
+  matching lesson.
+- **Check-up:** not sure where to start? *Check-up* gives you 8 positions, two from each level, easiest first, one
+  try each, and suggests the first level where one caught you out.
+- **Progress** is kept per Coach player, in the browser, and is included in the Coach backup. Keys in a lesson:
+  Enter continue, ← back, H hint, S show me, Esc back to the lessons.
+
+**Adding a lesson:** lessons are plain files in `src/RlChess.Web/wwwroot/lessons/` (one JSON file each, plus an entry in
+`index.json`). A step is `explain`, `show` (a list of moves to step through, with optional notes per move), `try`
+(the moves of the answer, with the opponent's replies in between; `accept` for other moves that also count,
+`hint`, `why`, `mate`) or `recap`. A step without `fen` carries on from the position the previous step ended in.
+Arrows are written like `"e2e4g"` (g/r/b/y colour) and marks like `"e4"`, or `"e4!"` for a red danger square.
+`leaks` lists the Coach mistake ids the lesson fixes (`hung-piece`, `fork-against`, `pin-missed`, …) and `themes` the
+lichess puzzle themes used for its exercises. Then check it:
+
+    dotnet run --project src/RlChess.Arena -c Release -- lessons
+
+This checks every position is legal, every move is spelled and legal, mates really are mate, and then has
+Stockfish (depth 16) score every legal move in every *try* position: the answer must be the best move (or as
+good as it), and any other move that's just as good must be in `accept`. It takes about three minutes. Use
+`-- lessons --fen "<fen>"` to see Stockfish's score for every move in a position while you design one. The unit
+tests check the same file rules without Stockfish.
+
+**Bigger themed puzzle sets:** the exercises use `wwwroot/puzzles/<theme>.tsv` when present, otherwise they
+filter the 3,000 puzzles in `puzzles.tsv`. To build the themed files (about 40 per theme per 100 rating points)
+from the full lichess puzzle database:
+
+    curl -s https://database.lichess.org/lichess_db_puzzle.csv.zst | zstd -dc | python3 tools/make-puzzles.py
+
 ## Play a friend online
 
 On the website, open **Play → New game → Two players → Play online with a link** (or go to `/online`).
