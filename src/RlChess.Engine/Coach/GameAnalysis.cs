@@ -88,14 +88,8 @@ public sealed class GameAnalysis
         if (f.Length < 5 || ParseScore(f[0]) is not EvalScore score) return null;
         Move? best = f[1].Length > 0 && Notation.TryParseUci(p, f[1], out var b) ? b : null;
         Move? second = f[3].Length > 0 && Notation.TryParseUci(p, f[3], out var s2) ? s2 : null;
-        var line = new List<Move>();
-        var walk = p.Clone();
-        foreach (var u in f[4].Split(' ', StringSplitOptions.RemoveEmptyEntries))
-        {
-            if (!Notation.TryParseUci(walk, u, out var m)) break;
-            line.Add(m);
-            walk.MakeMove(m);
-        }
+        // The line is only read for the few positions with mistakes: rebuild it when first asked for.
+        IReadOnlyList<Move> line = f[4].Length == 0 ? [] : new LazyLine(p, f[4]);
         return new PositionEval(score, best, ParseScore(f[2])) { Line = line, SecondMove = second };
     }
 }
@@ -190,4 +184,30 @@ public static class CoachAnalyser
         if (r.IsOver) return r.Outcome == GameOutcome.Draw ? 50 : 100;
         return evalAfter is null ? 50 : 100 - evalAfter.Score.WinPercent;
     }
+}
+
+/// <summary>A stored engine line (UCI moves), turned into moves on first use. The position must not change afterwards.</summary>
+internal sealed class LazyLine(Position start, string uci) : IReadOnlyList<Move>
+{
+    private List<Move>? _moves;
+
+    private List<Move> Moves => _moves ??= Build();
+
+    private List<Move> Build()
+    {
+        var line = new List<Move>();
+        var walk = start.Clone();
+        foreach (var u in uci.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!Notation.TryParseUci(walk, u, out var m)) break;
+            line.Add(m);
+            walk.MakeMove(m);
+        }
+        return line;
+    }
+
+    public Move this[int index] => Moves[index];
+    public int Count => Moves.Count;
+    public IEnumerator<Move> GetEnumerator() => Moves.GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
 }

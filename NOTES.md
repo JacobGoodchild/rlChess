@@ -351,5 +351,7 @@ handful of new games take seconds.
 first result 6 s, all 200 in 8 min 56 s (~22 games a minute on 3 workers; expect ~4 min with 7). Clicking a
 filter while analysing: 60–170 ms. **Opening the Coach with 200 analysed games:** 11.4 s before (every game's
 findings rebuilt first), now 1.9 s: the newest 12 are built before the page shows, the rest (~10 s) in the
-background (`_toBuild`: they count as analysed and the workers skip them). Building is ~50 ms a game in WASM:
-the next thing to speed up if histories grow to 1000 (e.g. store the findings, not just the evals).
+background (`_toBuild`: they count as analysed and the workers skip them). Stored engine lines are now
+decoded lazily (`LazyLine`: only mistake positions read them): decoding 4.1 → 0.85 ms a game natively, the
+background build of 188 games 10.3 → 8.1 s in the browser. What's left per game (natively): PGN parse ~3.8 ms,
+rules ~5.6 ms. Next step if histories grow to 1000: store the findings, not just the evals.
