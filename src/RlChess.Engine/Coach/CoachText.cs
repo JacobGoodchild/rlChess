@@ -32,7 +32,7 @@ public static class CoachText
             Leak.TacticAgainst =>
                 $"{f.Played} allowed a {Tactics.Name(d.Motif)}: {SanLine(after, ea?.Line ?? [], 3)}{(d.PieceLost != PieceType.None ? $" wins your {piece}" : "")}.",
             Leak.LostMaterial =>
-                $"{f.Played} let them win material by force: {SanLine(after, ea?.Line ?? [], 4)}{(d.PieceLost != PieceType.None ? $" (your {piece} goes)" : "")}.",
+                $"{f.Played} let them win material by force: {SanLine(after, ea?.Line ?? [], UpToLoss(ea?.Line, d.Square))}{(d.PieceLost != PieceType.None ? $" (your {piece} goes)" : "")}.",
             Leak.MatingAttack =>
                 $"{f.Played} let them start a forced mate (mate in {ea?.Score.Mate}): {SanLine(after, ea?.Line ?? [], 3)}…",
             Leak.PawnRace =>
@@ -86,5 +86,14 @@ public static class CoachText
             p.MakeMove(line[i]);
         }
         return string.Join(' ', parts);
+    }
+
+    /// <summary>How much of a line to show: at least 4 half-moves, up to the capture on the lost piece's square (at most 10).</summary>
+    private static int UpToLoss(IReadOnlyList<Move>? line, int square)
+    {
+        if (line is null || square < 0) return 4;
+        for (int i = 0; i < line.Count && i < 10; i += 2)
+            if (line[i].To == square && line[i].IsCapture) return Math.Max(4, i + 1);
+        return 4;
     }
 }

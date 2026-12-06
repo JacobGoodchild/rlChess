@@ -33,6 +33,10 @@ public static class CoachThresholds
 
     /// <summary>How far along Stockfish's line to look for the material to settle (half-moves).</summary>
     public const int LinePlies = 10;
+    /// <summary>How far the second, longer look at a line goes (half-moves), for material lost after a quiet move or two.</summary>
+    public const int LongLinePlies = 16;
+    /// <summary>The longer look only counts when Stockfish agrees: the opponent at least this much better after his move (centipawns).</summary>
+    public const int LongLineEval = 150;
 
     /// <summary>"Winning" for "threw away a winning position" and for converting: 80% (about +2.5 pawns).</summary>
     public const double Winning = 80;

@@ -91,6 +91,27 @@ public static class Board
         return Balance(p, side) - start0;
     }
 
+    /// <summary>
+    /// Like <see cref="LineGain"/>, but looks further: the material at the last calm point (the next move isn't a
+    /// capture) within <see cref="CoachThresholds.LongLinePlies"/> half-moves. Catches losses that come after a quiet
+    /// move or two (a pinned piece won a few moves later). Only trusted when Stockfish's score agrees.
+    /// </summary>
+    public static int LongLineGain(Position start, IReadOnlyList<Move> line)
+    {
+        var side = start.SideToMove;
+        int start0 = Balance(start, side);
+        var p = start.Clone();
+        int? calm = null;
+        for (int i = 0; i < line.Count && i < CoachThresholds.LongLinePlies; i++)
+        {
+            if (!p.IsLegal(line[i])) break;
+            p.MakeMove(line[i]);
+            if (p.IsCheckmate) return p.SideToMove == side ? -100 : 100;
+            if (i >= 2 && (i + 1 >= line.Count || !line[i + 1].IsCapture)) calm = Balance(p, side) - start0;
+        }
+        return calm ?? 0;
+    }
+
     /// <summary>Plays the line (as far as it's legal) and returns where it ends.</summary>
     public static Position Play(Position start, IReadOnlyList<Move> line, int max = int.MaxValue)
     {

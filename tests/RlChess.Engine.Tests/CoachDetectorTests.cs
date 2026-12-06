@@ -127,6 +127,51 @@ public class CoachDetectorTests
     }
 
     [Fact]
+    public void PinToTheQueen_MaterialGoesAfterAQuietMoveOrTwo()
+    {
+        // From a real game: Rc2?? (−1.7 → −4.4). ...Ba4 lines up on the rook and queen; after castling and ...Rfd8
+        // the queen falls a few moves later. The first look stops at the quiet moves; the longer one sees it.
+        const string fen = "rn3rk1/1p1b1ppp/p3pn2/q7/8/P1b1PN1P/R2NBPP1/2BQK2R w K - 4 14";
+        const string line = "d7a4 e1g1 f8d8 d2c4 d8d1 e2d1 a5d8 c2c3 f6e4 c3c2 b8c6 c1b2 a4c2 d1c2";
+        var d = Run(fen, "a2c2", -169, "a3a4", 439, line);
+        // ...Ba4 pins the rook to the queen, and the material really goes: named as a pin.
+        Assert.Equal(Leak.TacticAgainst, d.Cause);
+        Assert.Equal(Motif.Pin, d.Motif);
+    }
+
+    [Fact]
+    public void Pin_KnightPinnedToTheKing()
+    {
+        // From a real game: Nc4?? (−1.3 → −5.3) walks into ...Ba6, pinning the knight to the king on f1;
+        // it is won many moves later.
+        var d = Run("3r2k1/1b3pp1/1pn1p3/p1pn4/6N1/P3P2P/1P1N1PP1/R3BK2 w - - 2 24", "d2c4", -133, "f1g1", 446,
+            "b7a6 b2b3 f7f5 g4h2 a5a4 f1g1 a4b3 c4d2 c5c4 d2b1");
+        Assert.Equal(Leak.TacticAgainst, d.Cause);
+        Assert.Equal(Motif.Pin, d.Motif);
+        Assert.Equal(PieceType.Knight, d.PieceLost);
+    }
+
+    [Fact]
+    public void Pin_NotWhenThePinnerCanBeTaken()
+    {
+        // ...Bb4 "pins" the knight on c3, but the pawn on a3 just takes the bishop.
+        var p = Position.FromFen("rnbqkb1r/pppp1ppp/5n2/4p3/4P3/P1NP4/1PP2PPP/R1BQKBNR b KQkq - 0 4");
+        Assert.Null(Tactics.NewPin(p, Notation.ParseUci(p, "f8b4")));
+        var q = Position.FromFen("rnbqkb1r/pppp1ppp/5n2/4p3/4P3/2NP4/PPP2PPP/R1BQKBNR b KQkq - 0 4");
+        Assert.NotNull(Tactics.NewPin(q, Notation.ParseUci(q, "f8b4")));
+    }
+
+    [Fact]
+    public void LongerLook_NotTrustedWhenTheScoreDisagrees()
+    {
+        // The same line, but Stockfish says it's only a little worse: no material verdict from the long look.
+        const string fen = "rn3rk1/1p1b1ppp/p3pn2/q7/8/P1b1PN1P/R2NBPP1/2BQK2R w K - 4 14";
+        const string line = "d7a4 e1g1 f8d8 d2c4 d8d1 e2d1 a5d8 c2c3 f6e4 c3c2 b8c6 c1b2 a4c2 d1c2";
+        var d = Run(fen, "a2c2", -169, "a3a4", 120, line);
+        Assert.NotEqual(Leak.LostMaterial, d.Cause);
+    }
+
+    [Fact]
     public void Tactics_Pin_PawnWinsThePinnedKnight()
     {
         // The knight on e3 is pinned to the king by the rook on e8; ...f4 and ...fxe3 win it.
@@ -241,5 +286,21 @@ public class CoachDetectorTests
         var after = before.Clone(); after.MakeMove(played);
         var d = Detector.Classify(before, played, Eval(before, 0, "g1f1"), Eval(after, 150, "g8f8"), MoveLabel.Mistake);
         Assert.Equal(Leak.Endgame, d.Cause);
+    }
+}
+
+public class CoachLongLineTests
+{
+    [Fact]
+    public void LongLineGain_SeesPastQuietMoves()
+    {
+        // Black to move: ...Ba4, quiet moves, then the queen on d1 is taken and the rook on c2 later.
+        var p = Position.FromFen("rn3rk1/1p1b1ppp/p3pn2/q7/8/P1b1PN1P/2RNBPP1/2BQK2R b K - 5 14");
+        var line = "d7a4 e1g1 f8d8 d2c4 d8d1 e2d1 a5d8 c2c3 f6e4 c3c2 b8c6 c1b2 a4c2 d1c2".Split(' ').Aggregate((p.Clone(), new List<Move>()), (acc, u) =>
+        {
+            var m = Notation.ParseUci(acc.Item1, u); acc.Item1.MakeMove(m); acc.Item2.Add(m); return acc;
+        }).Item2;
+        Assert.Equal(0, RlChess.Engine.Coach.Board.LineGain(p, line));
+        Assert.True(RlChess.Engine.Coach.Board.LongLineGain(p, line) >= 2);
     }
 }

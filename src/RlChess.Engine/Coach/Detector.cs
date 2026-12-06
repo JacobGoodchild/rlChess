@@ -147,6 +147,21 @@ public static class Detector
                 var (lostPiece, lostSq) = FirstLoss(after, line);
                 return new Detection(Leak.LostMaterial, Motif.None, lostPiece, lostSq, punish, null);
             }
+            // The reply pins one of his pieces and Stockfish agrees it's bad: pinned to the king, or the material
+            // really goes later in the line.
+            else if (evalAfter.Score is { IsMate: false } sp && sp.Centipawns >= CoachThresholds.LongLineEval
+                     && Tactics.NewPin(after, punish) is { } pin
+                     && (pin.ToKing || Board.LongLineGain(after, line) >= CoachThresholds.MaterialSwing))
+            {
+                return new Detection(Leak.TacticAgainst, Motif.Pin, Board.Play(after, [punish])[pin.Square].Type(), pin.Square, punish, null);
+            }
+            // The material goes a few moves later, after a quiet move or two (and Stockfish's score agrees).
+            else if (evalAfter.Score is { IsMate: false } sc && sc.Centipawns >= CoachThresholds.LongLineEval
+                     && Board.LongLineGain(after, line) >= CoachThresholds.MaterialSwing)
+            {
+                var (lostPiece, lostSq) = FirstLoss(after, line, CoachThresholds.LongLinePlies);
+                return new Detection(Leak.LostMaterial, Motif.None, lostPiece, lostSq, punish, null);
+            }
         }
 
         // Nothing bad happened to him directly: did he miss a win of his own? Stockfish's best line mates
@@ -238,11 +253,11 @@ public static class Detector
     }
 
     /// <summary>The most valuable of his pieces the opponent captures in the first few moves of the line.</summary>
-    private static (PieceType, int) FirstLoss(Position after, IReadOnlyList<Move> line)
+    private static (PieceType, int) FirstLoss(Position after, IReadOnlyList<Move> line, int plies = 6)
     {
         var p = after.Clone();
         var best = (PieceType.None, -1);
-        for (int i = 0; i < line.Count && i < 6; i++)
+        for (int i = 0; i < line.Count && i < plies; i++)
         {
             if (!p.IsLegal(line[i])) break;
             if (i % 2 == 0 && line[i].IsCapture && !line[i].IsEnPassant)

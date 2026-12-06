@@ -165,6 +165,33 @@ public static class Tactics
         return false;
     }
 
+    /// <summary>
+    /// The pin <paramref name="move"/> makes: a piece (worth 3+) of the other side that the moved piece now pins
+    /// (to its king, or to something worth more), that wasn't pinned before, while the pinning piece can't simply be
+    /// taken. Returns the pinned square and whether it's pinned to the king, or null.
+    /// </summary>
+    public static (int Square, bool ToKing)? NewPin(Position before, Move move)
+    {
+        var attacker = before.SideToMove;
+        var victim = attacker.Opponent();
+        var was = PinnedSquares(before, attacker, victim);
+        var p = before.Clone();
+        p.MakeMove(move);
+        // The pinner can be taken without losing material: no pin to speak of.
+        foreach (var reply in p.GetLegalMoves())
+            if (reply.To == move.To && reply.IsCapture && Board.See(p, reply) >= 0) return null;
+        foreach (var (front, back) in XRays(p, move.To, victim))
+        {
+            if (was.Contains(front) || p[move.To].Type() is not (PieceType.Bishop or PieceType.Rook or PieceType.Queen)) continue;
+            var ft = p[front].Type();
+            var bt = p[back].Type();
+            if (ft == PieceType.King || Board.Value(ft) < 3) continue;
+            if (bt == PieceType.King) return (front, true);
+            if (Board.Value(bt) > Board.Value(ft)) return (front, false);
+        }
+        return null;
+    }
+
     private static HashSet<int> PinnedSquares(Position pos, Color attacker, Color victim)
     {
         var pinned = new HashSet<int>();

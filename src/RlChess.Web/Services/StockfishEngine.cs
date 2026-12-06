@@ -204,7 +204,7 @@ public sealed class StockfishEngine(IJSRuntime js) : IAnalysisEngine, IAsyncDisp
                     if (Notation.TryParseUci(_position, t[i + 1], out var m)) first = m;
                     // The whole line, checked move by move (kept short: the coach only needs the first few).
                     var walk = _position.Clone();
-                    for (int k = i + 1; k < t.Length && pv.Count < 12; k++)
+                    for (int k = i + 1; k < t.Length && pv.Count < 20; k++)
                     {
                         if (!Notation.TryParseUci(walk, t[k], out var pm)) break;
                         pv.Add(pm);
