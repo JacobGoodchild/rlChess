@@ -92,3 +92,54 @@ public class PgnTerminationTests
         Assert.Equal("vs computer", parsed.Tags["Mode"]);
     }
 }
+
+public class PgnClockTests
+{
+    private const string ChessCom = """
+        [Event "Live Chess"]
+        [Site "Chess.com"]
+        [White "alice"]
+        [Black "bob"]
+        [Result "0-1"]
+        [TimeControl "180"]
+        [Termination "bob won by resignation"]
+
+        1. e4 {[%clk 0:02:59.9]} 1... e5 {[%clk 0:02:58.1]} 2. Nf3 {[%clk 0:02:51.3]} 2... Nc6 {[%clk 0:02:57]}
+        3. Bc4 {[%clk 0:01:05.5]} 3... Nd4 {[%clk 0:02:40.2]} 0-1
+        """;
+
+    [Fact]
+    public void KeepsChessComClockComments()
+    {
+        var g = Pgn.Parse(ChessCom);
+        Assert.Equal(6, g.Game.Moves.Count);
+        Assert.Equal(6, g.Clocks.Count);
+        Assert.Equal(TimeSpan.FromSeconds(179.9), g.Clocks[0]);
+        Assert.Equal(TimeSpan.FromSeconds(171.3), g.Clocks[2]);
+        Assert.Equal(TimeSpan.FromSeconds(177), g.Clocks[3]);
+        Assert.Equal(TimeSpan.FromSeconds(65.5), g.Clocks[4]);
+        Assert.Equal(GameResult.Win(Color.Black, GameEndReason.Resignation), g.Game.Result);
+    }
+
+    [Fact]
+    public void ClocksAreEmptyWithoutClockComments()
+    {
+        var g = Pgn.Parse("1. e4 {just a comment} e5 2. Nf3 *");
+        Assert.Empty(g.Clocks);
+        Assert.Equal(3, g.Game.Moves.Count);
+    }
+
+    [Fact]
+    public void MissingClocksAreNullAndOtherCommentTextIsIgnored()
+    {
+        var g = Pgn.Parse("1. e4 {[%clk 0:00:59] [%eval 0.2]} e5 2. Nf3 {[%clk 0:00:57.5]} Nc6 *");
+        Assert.Equal([TimeSpan.FromSeconds(59), null, TimeSpan.FromSeconds(57.5), null], g.Clocks);
+    }
+
+    [Fact]
+    public void ClockInsideAVariationIsIgnored()
+    {
+        var g = Pgn.Parse("1. e4 {[%clk 0:01:00]} (1. d4 {[%clk 0:00:10]}) e5 {[%clk 0:00:59]} *");
+        Assert.Equal([TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(59)], g.Clocks);
+    }
+}

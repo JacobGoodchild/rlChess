@@ -7,7 +7,8 @@ namespace RlChess.Engine;
 /// <param name="Depth">Stop at this depth (null = no depth limit).</param>
 /// <param name="Time">Stop after this long (null = no time limit).</param>
 /// <param name="Lines">How many best moves to score (2 lets game review spot "only moves").</param>
-public sealed record AnalysisLimit(int? Depth = null, TimeSpan? Time = null, int Lines = 1);
+/// <param name="Nodes">Stop after searching this many positions (null = no limit). Unlike time, gives the same answer on fast and slow machines.</param>
+public sealed record AnalysisLimit(int? Depth = null, TimeSpan? Time = null, int Lines = 1, long? Nodes = null);
 
 /// <summary>
 /// Something that judges positions, for the evaluation bar and game review. The website uses

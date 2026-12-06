@@ -24,7 +24,7 @@ public sealed class StockfishEngine(IJSRuntime js) : IAnalysisEngine, IAsyncDisp
     private Position? _position;
     private Action<PositionEval>? _progress;
     private TaskCompletionSource<PositionEval>? _done;
-    private readonly Dictionary<int, (EvalScore Score, Move? First, int Depth)> _lines = new();
+    private readonly Dictionary<int, (EvalScore Score, Move? First, int Depth, List<Move> Pv)> _lines = new();
     private PositionEval? _latest;
 
     /// <summary>Set if the engine couldn't be loaded (e.g. offline).</summary>
@@ -94,6 +94,7 @@ public sealed class StockfishEngine(IJSRuntime js) : IAnalysisEngine, IAsyncDisp
             var go = "go";
             if (limit.Depth is int d) go += $" depth {d}";
             if (limit.Time is TimeSpan t) go += $" movetime {(int)t.TotalMilliseconds}";
+            if (limit.Nodes is long nodes) go += $" nodes {nodes}";
             if (go == "go") go += " infinite";
             await Send(go);
 
@@ -165,7 +166,7 @@ public sealed class StockfishEngine(IJSRuntime js) : IAnalysisEngine, IAsyncDisp
             var eval = _latest ?? new PositionEval(EvalScore.FromCentipawns(0), null);
             var parts = line.Split(' ');
             if (parts.Length > 1 && _position is not null && Notation.TryParseUci(_position, parts[1], out var best))
-                eval = eval with { BestMove = best };
+                eval = eval.BestMove == best ? eval : eval with { BestMove = best, Line = [best] };
             _done?.TrySetResult(eval);
         }
     }
@@ -187,6 +188,7 @@ public sealed class StockfishEngine(IJSRuntime js) : IAnalysisEngine, IAsyncDisp
         int depth = 0, multipv = 1;
         EvalScore? score = null;
         Move? first = null;
+        var pv = new List<Move>();
         for (int i = 1; i < t.Length; i++)
         {
             switch (t[i])
@@ -200,16 +202,24 @@ public sealed class StockfishEngine(IJSRuntime js) : IAnalysisEngine, IAsyncDisp
                     break;
                 case "pv" when i + 1 < t.Length:
                     if (Notation.TryParseUci(_position, t[i + 1], out var m)) first = m;
+                    // The whole line, checked move by move (kept short: the coach only needs the first few).
+                    var walk = _position.Clone();
+                    for (int k = i + 1; k < t.Length && pv.Count < 12; k++)
+                    {
+                        if (!Notation.TryParseUci(walk, t[k], out var pm)) break;
+                        pv.Add(pm);
+                        walk.MakeMove(pm);
+                    }
                     i = t.Length;
                     break;
             }
         }
         if (score is null) return;
-        _lines[multipv] = (score.Value, first, depth);
+        _lines[multipv] = (score.Value, first, depth, pv);
         if (!_lines.TryGetValue(1, out var top)) return;
-        EvalScore? second = _lines.TryGetValue(2, out var two) && two.Depth >= top.Depth - 1 ? two.Score : null;
+        bool hasTwo = _lines.TryGetValue(2, out var two) && two.Depth >= top.Depth - 1;
         Depth = top.Depth;
-        _latest = new PositionEval(top.Score, top.First, second);
+        _latest = new PositionEval(top.Score, top.First, hasTwo ? two.Score : null) { Line = top.Pv, SecondMove = hasTwo ? two.First : null };
         _progress?.Invoke(_latest);
     }
 

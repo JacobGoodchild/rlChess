@@ -1,0 +1,176 @@
+using RlChess.Engine.Coach;
+
+namespace RlChess.Engine.Tests;
+
+/// <summary>
+/// The Coach's detectors on hand-picked positions. Every line given here is what Stockfish 16 actually
+/// plays at depth 16 from that position (checked when the tests were written), trimmed to the first few moves.
+/// </summary>
+public class CoachDetectorTests
+{
+    /// <summary>An engine verdict: score for the side to move, then its line in UCI.</summary>
+    private static PositionEval Eval(Position p, int cp, string line, int? secondCp = null, int? mate = null)
+    {
+        var moves = new List<Move>();
+        var walk = p.Clone();
+        foreach (var u in line.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var m = Notation.ParseUci(walk, u);
+            moves.Add(m);
+            walk.MakeMove(m);
+        }
+        var score = mate is int n ? EvalScore.MateIn(n) : EvalScore.FromCentipawns(cp);
+        return new PositionEval(score, moves.Count > 0 ? moves[0] : null, secondCp is int s ? EvalScore.FromCentipawns(s) : null) { Line = moves };
+    }
+
+    private static Detection Run(string fen, string played, int cpBefore, string lineBefore, int cpAfter, string lineAfter,
+        int? secondBefore = null, int? mateAfter = null)
+    {
+        var before = Position.FromFen(fen);
+        var move = Notation.ParseUci(before, played);
+        var after = before.Clone();
+        after.MakeMove(move);
+        return Detector.Classify(before, move, Eval(before, cpBefore, lineBefore, secondBefore), Eval(after, cpAfter, lineAfter, mate: mateAfter));
+    }
+
+    [Fact]
+    public void HungPiece_KnightMovedWhereAPawnTakesIt()
+    {
+        // Ne5?? walks into ...dxe5.
+        var d = Run("4k3/ppp5/3p4/8/8/3N4/PPP5/4K3 w - - 0 1", "d3e5", 0, "e1e2", 345, "d6e5 e1e2 e8d7");
+        Assert.Equal(Leak.HungPiece, d.Cause);
+        Assert.Equal(PieceType.Knight, d.PieceLost);
+        Assert.Equal(Square.Parse("e5"), d.Square);
+    }
+
+    [Fact]
+    public void NotHung_WhenTheTradeIsEven()
+    {
+        // Ne5 Nxe5 dxe5: an equal trade, nothing lost.
+        var d = Run("4k3/ppp5/2n5/8/3P4/3N4/PPP5/4K3 w - - 0 1", "d3e5", 0, "e1e2", 0, "c6e5 d4e5 e8e7 e1e2");
+        Assert.NotEqual(Leak.HungPiece, d.Cause);
+        Assert.Equal(Leak.Other, d.Cause);
+    }
+
+    [Fact]
+    public void MissedThreat_KnightWasAlreadyAttacked()
+    {
+        // The knight on e5 was already attacked by the d6 pawn; a3 ignores it.
+        var d = Run("4k3/ppp5/3p4/4N3/8/8/PPP5/4K3 w - - 0 1", "a2a3", -300, "e5c4", 345, "d6e5 e1e2 e8d7");
+        Assert.Equal(Leak.MissedThreat, d.Cause);
+        Assert.Equal(PieceType.Knight, d.PieceLost);
+        Assert.Equal("d6e5", d.Threat?.ToUci());
+    }
+
+    [Fact]
+    public void MissedThreat_BackRankMateWasThreatened()
+    {
+        // ...Ra1# was already on: b5 does nothing about it.
+        var d = Run("r5k1/5ppp/8/8/1P6/8/5PPP/6K1 w - - 0 1", "b4b5", -493, "f2f3", 0, "a8a1", mateAfter: 1);
+        Assert.Equal(Leak.MissedThreat, d.Cause);
+        Assert.Equal(Motif.BackRankMate, d.Motif);
+    }
+
+    [Fact]
+    public void NoThreatLabel_WhenTheMoveMadeLuft()
+    {
+        // h3 gives the king a square: Stockfish's reply wins nothing and mates nobody.
+        var d = Run("r5k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 1", "h2h3", -493, "f2f3", 590, "g7g5 g1h2 h7h5 h2g3 a8a1");
+        Assert.Equal(Leak.Other, d.Cause);
+    }
+
+    [Fact]
+    public void TacticAgainst_QueenWalksIntoAKnightFork()
+    {
+        // ...Qg7?? allows Nf5+ forking king and queen.
+        var d = Run("8/pp2kq2/8/8/3N4/8/PB6/4K3 b - - 0 1", "f7g7", 598, "f7a2 b2a3", 473, "d4f5 e7d7 f5g7 d7c6");
+        Assert.Equal(Leak.TacticAgainst, d.Cause);
+        Assert.Equal(Motif.Fork, d.Motif);
+        Assert.Equal(PieceType.Queen, d.PieceLost);
+    }
+
+    [Fact]
+    public void MissedTactic_KnightForkOfKingAndRook()
+    {
+        // Nc7+ wins the rook (+4.87); the second-best move is −3.38. a3 misses it.
+        var d = Run("r3k3/ppp5/8/1N6/8/8/PPP5/4K3 w - - 0 1", "a2a3", 487, "b5c7 e8d7 c7a8 d7c8", 338, "e8d7", secondBefore: -338);
+        Assert.Equal(Leak.MissedTactic, d.Cause);
+        Assert.Equal(Motif.Fork, d.Motif);
+    }
+
+    [Fact]
+    public void NoMissedTactic_WhenSeveralMovesAreFine()
+    {
+        // Two moves about as good as each other: there was no single winning shot to miss.
+        var d = Run("r3k3/ppp5/8/1N6/8/8/PPP5/4K3 w - - 0 1", "a2a3", 487, "b5c7 e8d7 c7a8 d7c8", 338, "e8d7", secondBefore: 450);
+        Assert.Equal(Leak.Other, d.Cause);
+    }
+
+    [Fact]
+    public void Tactics_Pin_PawnWinsThePinnedKnight()
+    {
+        // The knight on e3 is pinned to the king by the rook on e8; ...f4 and ...fxe3 win it.
+        var p = Position.FromFen("4r1k1/pp6/8/5p2/8/4N3/PP1P3P/4K3 b - - 0 1");
+        Assert.Equal(Motif.Pin, Tactics.Find(p, Eval(p, 501, "f5f4 e1e2 f4e3 d2d4").Line, EvalScore.FromCentipawns(501)));
+    }
+
+    [Fact]
+    public void Tactics_Skewer_RookChecksTheKingAndTakesTheRookBehind()
+    {
+        var p = Position.FromFen("3r4/pp6/8/8/3k4/8/PP6/R3K3 w - - 0 1");
+        Assert.Equal(Motif.Skewer, Tactics.Find(p, Eval(p, 576, "a1d1 d4c4 d1d8 a7a5").Line, EvalScore.FromCentipawns(576)));
+    }
+
+    [Fact]
+    public void Tactics_DiscoveredAttack_KnightMovesWithCheckAndTheBishopTakesTheQueen()
+    {
+        var p = Position.FromFen("7q/p3k3/8/8/3N4/8/PB6/4K3 w - - 0 1");
+        Assert.Equal(Motif.DiscoveredAttack, Tactics.Find(p, Eval(p, 9, "d4f5 e7e6 b2h8 e6f5 e1d2").Line, EvalScore.FromCentipawns(9)));
+    }
+
+    [Fact]
+    public void Tactics_NoMotif_WhenTheLineWinsNothing()
+    {
+        var p = Position.FromFen("4k3/ppp5/2n5/4N3/3P4/8/PPP5/4K3 b - - 0 1");
+        Assert.Equal(Motif.None, Tactics.Find(p, Eval(p, 0, "c6e5 d4e5 e8e7 e1e2").Line, EvalScore.FromCentipawns(0)));
+    }
+
+    [Fact]
+    public void BackRankMate_OnlyWhenTheKingIsBoxedIn()
+    {
+        var mated = Position.FromFen("6k1/5ppp/8/8/8/8/5PPP/r5K1 w - - 0 1");
+        Assert.True(Tactics.IsBackRankMate(mated));
+        var notMate = Position.FromFen("6k1/5ppp/8/8/8/7P/5PP1/r5K1 w - - 0 1");
+        Assert.False(Tactics.IsBackRankMate(notMate));
+    }
+
+    [Fact]
+    public void See_CountsExchangesOnOneSquare()
+    {
+        // Pawn takes an undefended knight: +3. Queen takes a pawn defended by a pawn: −8.
+        var p = Position.FromFen("4k3/8/3p4/4N3/8/8/8/4K3 b - - 0 1");
+        Assert.Equal(3, Board.See(p, Notation.ParseUci(p, "d6e5")));
+        var q = Position.FromFen("4k3/2p5/3p4/8/8/8/3Q4/4K3 w - - 0 1");
+        Assert.Equal(-8, Board.See(q, Notation.ParseUci(q, "d2d6")));
+    }
+
+    [Fact]
+    public void GamePhase_FromMaterialAndMoveNumber()
+    {
+        Assert.Equal(GamePhase.Opening, Phases.Of(Position.FromFen(Position.StartFen)));
+        Assert.Equal(GamePhase.Middlegame, Phases.Of(Position.FromFen("r1bq1rk1/pp3ppp/2n2n2/3p4/3P4/2N2N2/PP3PPP/R1BQ1RK1 w - - 0 15")));
+        Assert.Equal(GamePhase.Endgame, Phases.Of(Position.FromFen("3r2k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 30")));
+        // Queens off early with little left: endgame even before move 10.
+        Assert.Equal(GamePhase.Endgame, Phases.Of(Position.FromFen("4k3/pppppppp/8/8/8/8/PPPPPPPP/R3K3 w - - 0 5")));
+    }
+
+    [Fact]
+    public void LeakIdsAreStable()
+    {
+        Assert.Equal("hung-piece", Leaks.Id(Leak.HungPiece));
+        Assert.Equal("missed-threat", Leaks.Id(Leak.MissedThreat));
+        Assert.Equal("fork-against", Leaks.MotifId(Motif.Fork, against: true));
+        Assert.Equal("back-rank-mate-missed", Leaks.MotifId(Motif.BackRankMate, against: false));
+        foreach (var l in Enum.GetValues<Leak>().Where(l => l != Leak.None)) Assert.Equal(l, Leaks.FromId(Leaks.Id(l)));
+    }
+}

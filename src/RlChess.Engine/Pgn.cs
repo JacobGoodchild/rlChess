@@ -4,7 +4,14 @@ using System.Text.RegularExpressions;
 namespace RlChess.Engine;
 
 /// <summary>A game read from PGN: its tags (White, Black, Event, ...) and the replayed game.</summary>
-public sealed record PgnGame(IReadOnlyDictionary<string, string> Tags, Game Game);
+public sealed record PgnGame(IReadOnlyDictionary<string, string> Tags, Game Game)
+{
+    /// <summary>
+    /// The clock after each half-move, from <c>{[%clk 0:02:51.3]}</c> comments (as chess.com and lichess write
+    /// them): one entry per move, null where the PGN gave no clock. Empty if the PGN has no clocks at all.
+    /// </summary>
+    public IReadOnlyList<TimeSpan?> Clocks { get; init; } = [];
+}
 
 /// <summary>Reading PGN (the standard text format for chess games). Writing is <see cref="Game.ToPgn"/>.</summary>
 public static partial class Pgn
@@ -28,7 +35,8 @@ public static partial class Pgn
         void Flush()
         {
             if (tags.Count == 0 && string.IsNullOrWhiteSpace(moveText.ToString())) return;
-            games.Add(new PgnGame(new Dictionary<string, string>(tags), BuildGame(tags, moveText.ToString())));
+            var game = BuildGame(tags, moveText.ToString(), out var clocks);
+            games.Add(new PgnGame(new Dictionary<string, string>(tags), game) { Clocks = clocks });
             tags.Clear();
             moveText.Clear();
         }
@@ -51,19 +59,34 @@ public static partial class Pgn
         return games;
     }
 
-    private static Game BuildGame(Dictionary<string, string> tags, string moveText)
+    private static Game BuildGame(Dictionary<string, string> tags, string moveText, out List<TimeSpan?> clocks)
     {
         var game = new Game(tags.TryGetValue("FEN", out var fen) ? fen : null);
         string? resultToken = null;
+        clocks = new List<TimeSpan?>();
+        bool anyClock = false;
 
         foreach (var token in Tokenise(moveText))
         {
+            if (token.StartsWith(ClockMarker, StringComparison.Ordinal))
+            {
+                // A clock comment belongs to the move just before it.
+                if (game.Moves.Count > 0 && TimeSpan.TryParse(token[ClockMarker.Length..], System.Globalization.CultureInfo.InvariantCulture, out var left))
+                {
+                    while (clocks.Count < game.Moves.Count) clocks.Add(null);
+                    clocks[game.Moves.Count - 1] = left;
+                    anyClock = true;
+                }
+                continue;
+            }
             if (token is "1-0" or "0-1" or "1/2-1/2" or "*") { resultToken = token; break; }
             if (game.IsOver) throw new FormatException($"Move '{token}' comes after the game has already ended.");
             if (!Notation.TryParseSan(game.Position, token, out var move) && !Notation.TryParseUci(game.Position, token, out move))
                 throw new FormatException($"Illegal or unreadable move '{token}' after {game.Moves.Count} half-moves.");
             game.Play(move);
         }
+        if (anyClock) while (clocks.Count < game.Moves.Count) clocks.Add(null);
+        else clocks.Clear();
 
         // Respect a decisive/drawn result recorded in the PGN (e.g. resignation) if the rules didn't end it.
         resultToken ??= tags.GetValueOrDefault("Result");
@@ -118,8 +141,11 @@ public static partial class Pgn
             if (c == '{')
             {
                 int end = moveText.IndexOf('}', i + 1);
+                string comment = end < 0 ? moveText[(i + 1)..] : moveText[(i + 1)..end];
                 i = end < 0 ? moveText.Length : end;
                 sb.Append(' ');
+                // Keep the clock ("[%clk 0:02:51.3]") as a marker token; the rest of the comment is dropped.
+                if (depth == 0 && ClockRegex().Match(comment) is { Success: true } clk) sb.Append(ClockMarker).Append(clk.Groups[1].Value).Append(' ');
             }
             else if (c == '(') depth++;
             else if (c == ')') { if (depth > 0) depth--; sb.Append(' '); }
@@ -138,6 +164,11 @@ public static partial class Pgn
 
     [GeneratedRegex("^\\[\\s*(\\w+)\\s+\"(.*)\"\\s*\\]$")]
     private static partial Regex TagRegex();
+
+    private const string ClockMarker = "\u0001clk=";
+
+    [GeneratedRegex("\\[%clk\\s+(\\d+:\\d{1,2}:\\d{1,2}(?:\\.\\d+)?)\\]")]
+    private static partial Regex ClockRegex();
 
     [GeneratedRegex("^\\d+\\.+")]
     private static partial Regex MoveNumberRegex();

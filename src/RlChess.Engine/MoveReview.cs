@@ -20,7 +20,14 @@ public enum MoveLabel
 /// <param name="Score">The score of the best move.</param>
 /// <param name="BestMove">The engine's best move (null if the game is over).</param>
 /// <param name="SecondScore">The score of the second-best move, if the engine looked at two (used for "only move").</param>
-public sealed record PositionEval(EvalScore Score, Move? BestMove, EvalScore? SecondScore = null);
+public sealed record PositionEval(EvalScore Score, Move? BestMove, EvalScore? SecondScore = null)
+{
+    /// <summary>The engine's expected line starting with <see cref="BestMove"/>, if it reported one (may be empty).</summary>
+    public IReadOnlyList<Move> Line { get; init; } = [];
+
+    /// <summary>The second-best move, when the engine looked at two.</summary>
+    public Move? SecondMove { get; init; }
+}
 
 /// <summary>The review of one move.</summary>
 /// <param name="WinBefore">Mover's win% before the move (with best play).</param>
