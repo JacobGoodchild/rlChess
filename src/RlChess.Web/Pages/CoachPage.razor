@@ -752,6 +752,14 @@
     // ================================================================== cards
 
     /// <summary>A half-circle gauge. Tone: 2 good, 1 fair, 0 needs work (also said in words, not by colour alone).</summary>
+    private static string Hint(string label) => label switch
+    {
+        "Accuracy" => "How close your moves were to Stockfish's, on average (100% = every move as good as the best). Click to see your games, weakest first.",
+        "Converting" => "Of the games where you were clearly winning (80%+ chances) at some point, how many you went on to win. Click to see them.",
+        "Saving" => "Of the games where you were clearly losing (20% or less) at some point, how many you still won or drew. Click to see them.",
+        _ => "Moves that threw away a lot of your winning chances, per game. Lower is better. Click to see them.",
+    };
+
     private RenderFragment Gauge(string label, double value, double max, string text, string sub, int tone, Action open, bool lowerIsBetter = false) => __builder =>
     {
         double f = Math.Clamp(value / max, 0, 1);
@@ -759,7 +767,7 @@
         string x = (50 + 40 * Math.Cos(a)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         string y = (50 - 40 * Math.Sin(a)).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
         string toneName = tone == 2 ? "good" : tone == 1 ? "fair" : "weak";
-        <button class="card gauge-card" @onclick="open" title="See the games behind this">
+        <button class="card gauge-card" @onclick="open" title="@Hint(label)">
             <div class="card-title">@label</div>
             <svg class="gauge" viewBox="0 0 100 58" role="img" aria-label="@label: @text">
                 <path d="M10,50 A40,40 0 0 1 90,50" class="gauge-track" />
