@@ -107,6 +107,18 @@ public class CoachDetectorTests
     }
 
     [Fact]
+    public void LostMaterial_CheckDrivesTheKingAwayFromItsKnight()
+    {
+        // Kg2?? (−5.3 → −36): ...Ra2+ drives the king off the knight's defence, then ...Bxf3. No named pattern
+        // (the knight is only "pinned" before the king moves, so it isn't called a pin).
+        var d = Run("r5k1/5ppp/2b5/8/8/5NP1/5K1P/8 w - - 0 1", "f2g2", -532, "f3e5 a8a2", 3606, "a8a2 g2h3 c6f3 h3h4");
+        Assert.Equal(Leak.LostMaterial, d.Cause);
+        Assert.Equal(Motif.None, d.Motif);
+        Assert.Equal(PieceType.Knight, d.PieceLost);
+        Assert.Equal("lost-material", Leaks.Id(d.Cause));
+    }
+
+    [Fact]
     public void Tactics_Pin_PawnWinsThePinnedKnight()
     {
         // The knight on e3 is pinned to the king by the rook on e8; ...f4 and ...fxe3 win it.

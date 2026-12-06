@@ -215,3 +215,52 @@ Read this first. It's the hand-over log between work sessions.
 - **Version tests on the website:** `sprt --record file.jsonl` appends a result line; the workflow
   collects them into `wwwroot/sprt-history.jsonl` (last 50), shown on the Bots page.
 - Lichess bridge checked against the official OpenAPI spec (event shapes, decline reasons, bot endpoints): matches.
+
+
+## Session 8 (6 Dec 2026): Coach, part 1 (the game analyser)
+
+**What:** `/coach` page (nav "Coach"): chess.com username → newest games → Stockfish in the browser →
+"why you lose" report + daily mistakes + spaced-repetition mistake puzzles (also Puzzles → *Your mistakes*).
+A disabled "Lessons (soon)" tab marks where part 2 goes.
+
+### Engine (`src/RlChess.Engine/Coach/`, namespace `RlChess.Engine.Coach`)
+- `CoachThresholds`: every threshold, with the reason (mistake = loss ≥ 10 win%, same as `MoveReview`;
+  material counts as lost at ≥ 2 pawns; short mate ≤ 3; winning 80% / thrown to ≤ 50% / losing 20%;
+  puzzle gap 20 win% between best and second; instant < 2 s; low time = 10% of start clamped 5–30 s;
+  endgame = pieces (N/B/R/Q, both sides) ≤ 26; opening = moves 1–10 otherwise).
+- `Board`: material, static exchange (`See`, legal moves only so pins count), `NullMove`, `LineGain`
+  (material swing along an engine line until it calms down: ≥ 3 plies, then stop before a non-capture).
+- `Tactics.Find`: fork, discovered attack, skewer, pin, back-rank mate, mate (≤ 3). Each needs the shape on
+  the board **and** the line cashing it in (a capture on the target square), else `Motif.None`.
+- `Detector.Classify`: hung piece / missed threat (via `FindThreat` on the null-move position: mate in 1 or
+  a capture winning ≥ 2 by SEE) / tactic against / missed tactic (`PuzzleMiner.IsUniqueWin`) / other.
+  Order: hung > missed threat > tactic against > missed tactic > other.
+- `Leak` ids are stable (`hung-piece`, `missed-threat`, `tactic-against`, `missed-tactic`, `threw-win`,
+  `time-trouble`, `other`; motifs `fork-against`, `pin-missed`, …): part 2's lessons should link to these.
+- `CoachGameInfo` + `ChessCom` (archives, month JSON, PGN-file fallback, time class by start + 40 × inc).
+- `GameAnalysis` (stored evals, compact text, `v1` header: a different version is ignored and re-analysed),
+  `CoachAnalyser.Run` (pass 1 every position, pass 2 deeper around flagged moves), `AnalysedGame.Build`
+  (review labels via `MoveReview.Classify`, findings, clocks, opening, accuracy), `CoachText` (sentences),
+  `CoachReport` (leaks by cost, loss causes, motifs, time, openings, converting, weeks), `LeakAdvice`,
+  `ReviewCard` (1/3/7/21/60 days, miss → 1 day).
+- Detections are **not** stored: they're recomputed from the stored evals at load (fast), so improving a
+  detector needs no re-analysis. Only Stockfish's output is expensive.
+- `Pgn`: `PgnGame.Clocks` from `{[%clk h:mm:ss.f]}` (one per ply, null where missing, empty if none; clocks
+  inside variations ignored). `PositionEval.Line`/`SecondMove`, `AnalysisLimit.Nodes` (StockfishEngine sends
+  `go nodes`, keeps the PV up to 12 moves).
+
+### Website
+- `Services/CoachSession` (scoped): IndexedDB via `wwwroot/js/coachdb.js` (stores games / analysis / meta /
+  cards; values are strings; `all` returns a flat [k, v, …] array to stay trimming-safe), `FormatVersion`
+  (older data cleared), sync (newest month first, stop at known games or `MaxGames`, 400 ms between
+  requests, 403/429 → "slow down" message), two own `StockfishEngine` workers (separate from the Play page's),
+  pause/resume, `ShareReview` (puts a `GameReviewResult` built from the Coach's evals into
+  `Analysis.Reviews`, so the Play page shows badges and the eval bar without re-analysing), cards, "seen"
+  marks, export/import (one JSON), clear.
+- `Pages/CoachPage.razor` (named so because a component called `Coach` clashes with the namespace).
+  Analysis runs only while the page is open (it would slow the Play page's own engine); auto-sync when the
+  last sync is older than 5 minutes.
+- chess.com API: `access-control-allow-origin: *` (checked), so browser calls work. The sandbox got
+  "Blocked: archive crawl was too heavy" (403) after one request for a huge account's month: local tests
+  serve a fake archive via Playwright `page.route` (games from `Arena --p1 stockfish:1320 --p2
+  stockfish:1450`, clocks added by a script).

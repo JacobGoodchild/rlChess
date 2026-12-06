@@ -1237,3 +1237,85 @@ svg .stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap:
 .tests .badge.worse { background: var(--bad); color: #fff; }
 .tests .t-detail { font-size: 12px; color: var(--text-dim); }
 .panel-title .hint { text-transform: none; letter-spacing: 0; margin-left: 6px; }
+
+/* ------------------------------------------------------------------ coach */
+
+.coach-page { flex: 1; width: 100%; max-width: 960px; margin: 0 auto; padding: 4px 24px 32px; display: flex; flex-direction: column; gap: 12px; }
+.coach-page .panel { padding: 12px 16px; }
+.coach-page h2 { margin: 0 0 4px; font-size: 20px; font-weight: 500; color: var(--text-strong); }
+.coach-page h3 { margin: 4px 0 8px; font-size: 14px; font-weight: 600; color: var(--text-strong); display: flex; align-items: center; gap: 6px; }
+.coach-page p { margin: 6px 0; }
+.coach-page .lead { color: var(--text-strong); }
+.coach-page .note.inline { margin: 0; }
+.coach-setup .setup-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.coach-setup input { flex: 1; min-width: 180px; }
+.text-input { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text-strong); padding: 7px 10px; font: inherit; }
+.text-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.status-line { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
+.status-sync { display: flex; align-items: center; gap: 10px; color: var(--text-dim); font-size: 14px; }
+.progress-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.progress { flex: 1; min-width: 120px; height: 6px; border-radius: 3px; background: var(--panel-2); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+.progress-text { font-size: 13px; color: var(--text-dim); }
+.upload-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.bad-text { color: var(--loss); }
+.good-text { color: var(--win); }
+.coach-tabs { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.coach-tabs .segmented { margin: 0; }
+.coach-tabs .seg:disabled { opacity: .5; cursor: default; }
+.num-link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-align: left; }
+.num-link:hover { text-decoration: underline; }
+.habit { border-left: 3px solid var(--accent); padding: 4px 0 4px 10px; color: var(--text-strong); }
+.puzzle-call { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+
+.finding-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 8px; }
+.finding { display: flex; gap: 12px; align-items: flex-start; padding: 8px; border-radius: var(--radius); background: var(--panel-2); }
+.finding.seen { opacity: .7; }
+.finding-board { flex: none; width: 112px; padding: 0; border: 0; background: none; cursor: pointer; }
+.finding-text { min-width: 0; flex: 1; }
+.finding-text p { margin: 4px 0; color: var(--text-strong); }
+.finding-head { display: flex; align-items: baseline; gap: 6px 8px; flex-wrap: wrap; }
+.finding-game { font-size: 12px; color: var(--text-dim); }
+.finding-actions { display: flex; align-items: center; gap: 12px; }
+.seen-mark { font-size: 12px; color: var(--win); }
+.badge-label { font-size: 11px; padding: 0 6px; border-radius: 3px; color: #fff; background: var(--text-dim); }
+.badge-label.inaccuracy { background: #e2b236; color: #3a2e05; }
+.badge-label.mistake { background: #e5852b; }
+.badge-label.miss { background: #dc5a78; }
+.badge-label.blunder { background: #cf3529; }
+.linkish.more { margin-top: 6px; }
+
+.bars { display: flex; flex-direction: column; gap: 4px; }
+.bar-row { display: grid; grid-template-columns: minmax(130px, 38%) 1fr 34px; align-items: center; gap: 10px; background: none; border: 0; padding: 4px 2px; font: inherit; color: var(--text); cursor: pointer; text-align: left; border-radius: 4px; width: 100%; }
+.bar-row:hover { background: var(--panel-2); }
+.bar-row .bar { height: 10px; background: var(--panel-2); border-radius: 2px; overflow: hidden; }
+.bar-row .bar i { display: block; height: 100%; background: #2a78d6; border-radius: 0 2px 2px 0; }
+.bar-row .bar i.against { background: #eb6834; }
+.bar-row .bar i.missed { background: #1baf7a; }
+.bar-num { text-align: right; color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 24px; }
+
+.leak-table, .stat-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 10px; }
+.leak-table th, .stat-table th { text-align: left; font-weight: 500; color: var(--text-dim); font-size: 12px; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+.leak-table td, .stat-table td { padding: 5px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.leak-table .n, .stat-table .n { text-align: right; font-variant-numeric: tabular-nums; }
+.leak-table .focus-row td { color: var(--text-strong); font-weight: 600; }
+.stat-table.openings td:first-child { max-width: 220px; }
+
+.mini-chart { margin-top: 10px; }
+.chart-label { font-size: 12px; color: var(--text-dim); margin-bottom: 2px; }
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
+.game-list { list-style: none; padding: 0; margin: 6px 0 4px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.game-list li { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.data-row { flex-wrap: wrap; align-items: center; }
+.data-row .btn { flex: none; }
+.field-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-dim); }
+.field-inline select { background: var(--panel-2); color: var(--text-strong); border: 1px solid var(--line); border-radius: 4px; padding: 3px 4px; }
+
+@media (max-width: 640px) {
+    .coach-page { padding: 0 10px 20px; }
+    .two-col, .chart-grid { grid-template-columns: 1fr; }
+    .finding-board { width: 84px; }
+    .bar-row { grid-template-columns: minmax(110px, 45%) 1fr 30px; }
+}
+.focus .mini-chart { max-width: 460px; }

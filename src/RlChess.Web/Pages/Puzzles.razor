@@ -3,6 +3,9 @@
 @using RlChess.Web.Game
 @inject Prefs Prefs
 @inject PuzzleBank Bank
+@inject CoachSession Coach
+@inject AppState State
+@inject NavigationManager Nav
 
 <PageTitle>Puzzles · rlChess</PageTitle>
 
@@ -36,11 +39,18 @@
                 </div>
             </div>
             <div class="pz-stats">@_done solved or tried · streak @_streak @if (_best > 0) { <span>· best @_best</span> }</div>
-            @if (_botPuzzles.Count > 0)
+            @if (_botPuzzles.Count > 0 || _mineCount > 0)
             {
                 <div class="segmented pz-source">
-                    <button class="seg @(!_fromBots ? "chosen" : "")" @onclick="() => SetSource(false)">Lichess puzzles</button>
-                    <button class="seg @(_fromBots ? "chosen" : "")" title="Moments where one of your bots had a winning move and missed it (no rating change)" @onclick="() => SetSource(true)">Your bots' misses (@_botPuzzles.Count)</button>
+                    <button class="seg @(_source == Source.Lichess ? "chosen" : "")" @onclick="() => SetSource(Source.Lichess)">Lichess</button>
+                    @if (_mineCount > 0)
+                    {
+                        <button class="seg @(_source == Source.Mine ? "chosen" : "")" title="Positions from your own chess.com games where you went wrong (from the Coach page; no rating change)" @onclick="() => SetSource(Source.Mine)">Your mistakes (@MineDueText)</button>
+                    }
+                    @if (_botPuzzles.Count > 0)
+                    {
+                        <button class="seg @(_source == Source.Bots ? "chosen" : "")" title="Moments where one of your bots had a winning move and missed it (no rating change)" @onclick="() => SetSource(Source.Bots)">Bots' misses (@_botPuzzles.Count)</button>
+                    }
                 </div>
             }
 
@@ -73,7 +83,16 @@
                     }
                 </div>
                 <div class="pz-meta">
-                    @if (!p.Rated)
+                    @if (IsMine(p))
+                    {
+                        <span>From your own game (unrated). </span>
+                        @if (_status is Status.Solved or Status.Shown && p.Note is not null)
+                        {
+                            <b>@p.Note</b>
+                            <button class="linkish" @onclick="() => OpenMineGame(p)">Open the game</button>
+                        }
+                    }
+                    else if (!p.Rated)
                     {
                         <span>From your bots' games (unrated). </span>
                         @if (_status is Status.Solved or Status.Shown && p.Note is not null) { <b>@p.Note</b> }
@@ -157,7 +176,15 @@
     private int _done, _streak, _best;
     private readonly List<string> _seen = new();
     private List<Puzzle> _botPuzzles = new();
-    private bool _fromBots;
+    private enum Source { Lichess, Mine, Bots }
+    private Source _source;
+    private bool _fromBots => _source == Source.Bots;
+    private int _mineCount;
+    private readonly HashSet<string> _mineDone = new();
+
+    private static bool IsMine(Puzzle p) => p.Themes.Contains("coach");
+
+    private string MineDueText => Coach.DuePuzzles().Count(x => !_mineDone.Contains(x.Puzzle.Id)) is var due && due > 0 ? $"{due} due" : $"{_mineCount}";
     private string? _error;
     private readonly Random _rng = new();
 
@@ -185,18 +212,53 @@
         var all = await Bank.LoadAsync();
         if (all.Count == 0) { _error = "Couldn't load the puzzles."; return; }
         _botPuzzles = await Bank.LoadBotPuzzlesAsync();
+        try
+        {
+            await Coach.LoadAsync();
+            _mineCount = Coach.PuzzleCards().Count;
+        }
+        catch (Exception e) { Console.WriteLine($"[rlChess] Coach data unavailable: {e.Message}"); }
+        if (State.OpenMistakePuzzles && _mineCount > 0) _source = Source.Mine;
+        State.OpenMistakePuzzles = false;
         await NextPuzzle();
     }
 
-    private async Task SetSource(bool fromBots)
+    private async Task SetSource(Source source)
     {
-        if (_fromBots == fromBots) return;
-        _fromBots = fromBots;
+        if (_source == source) return;
+        _source = source;
         await NextPuzzle();
+    }
+
+    /// <summary>Due mistake puzzles first (oldest due first); when none are left, any of them for practice.</summary>
+    private Puzzle? NextMine()
+    {
+        var due = Coach.DuePuzzles().Where(x => !_mineDone.Contains(x.Puzzle.Id)).ToList();
+        if (due.Count > 0) return due[0].Puzzle;
+        var all = Coach.PuzzleCards().Where(x => !_mineDone.Contains(x.Puzzle.Id)).ToList();
+        if (all.Count == 0) { _mineDone.Clear(); all = Coach.PuzzleCards(); }
+        return all.Count == 0 ? null : all[_rng.Next(all.Count)].Puzzle;
+    }
+
+    private void OpenMineGame(Puzzle p)
+    {
+        var x = Coach.PuzzleCards().FirstOrDefault(c => c.Puzzle.Id == p.Id);
+        if (x.Game is not { } g) return;
+        Coach.ShareReview(g);
+        var i = g.Info;
+        string white = i.Me == Color.White ? Coach.Username : i.Opponent, black = i.Me == Color.Black ? Coach.Username : i.Opponent;
+        State.Review = new RlChess.Web.Services.ReviewRequest(g.Game, white, black, $"{x.Finding.MoveNumber}{x.Finding.Played}: {x.Finding.Sentence}", x.Finding.Ply);
+        Nav.NavigateTo("./");
     }
 
     private async Task NextPuzzle()
     {
+        if (_source == Source.Mine && NextMine() is { } mine)
+        {
+            _mineDone.Add(mine.Id);
+            await Load(mine);
+            return;
+        }
         if (_fromBots && _botPuzzles.Count > 0)
         {
             var fresh = _botPuzzles.Where(p => !_seen.Contains(p.Id)).ToList();
@@ -345,6 +407,7 @@
     {
         if (_counted || _attempt is null) return;
         _counted = true;
+        if (IsMine(_attempt.Puzzle)) { await Coach.RecordPuzzle(_attempt.Puzzle.Id, solved && !_helped); return; }
         if (_helped || !_attempt.Puzzle.Rated) return;
         double before = _rating;
         _rating = PuzzleRating.Update(_rating, _done, _attempt.Puzzle.Rating, solved);

@@ -40,6 +40,9 @@ public sealed class AppState
     /// <summary>Set by the board editor: the Play page opens the new-game dialog starting from this position.</summary>
     public string? PlayFromFen { get; set; }
 
+    /// <summary>Set by the Coach page: the Puzzles page opens on "Your mistakes".</summary>
+    public bool OpenMistakePuzzles { get; set; }
+
     /// <summary>The board editor's position, kept between visits.</summary>
     public string? EditorFen { get; set; }
 }

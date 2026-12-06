@@ -147,6 +147,7 @@ public static class LeakAdvice
         Leak.TacticAgainst => "Your move allowed a tactic: a fork, pin, skewer, discovered attack or a quick mate. The punishment needed one or two forcing moves to see.",
         Leak.MissedTactic => "You had a move that won material or forced mate, and played something else. Wins like these decide games at your level.",
         Leak.ThrewWin => "You reached clearly winning positions and then let them slip with one move. Converting is often about safety first: trade pieces, take away counterplay, don't rush.",
+        Leak.LostMaterial => "After your move, the opponent had a short sequence of checks, captures or threats that won material. No single named pattern, but the danger was a few forcing moves deep.",
         Leak.TimeTrouble => "A big share of your mistakes come when your clock is low. The fix is usually earlier in the game: spending less time on routine moves so you're not in a hurry later.",
         _ => "Mistakes the detectors couldn't put a name to: usually positional, or long tactics.",
     };
@@ -158,6 +159,7 @@ public static class LeakAdvice
         Leak.TacticAgainst => "Before you move, check their forcing replies first: every check, every capture, every attack on your queen or rook.",
         Leak.MissedTactic => "On your turn, look at every check and capture you have before thinking about plans. Loose pieces and an exposed king are the clues.",
         Leak.ThrewWin => "When you're winning, ask \"what is their best counter-attack?\" before each move, and trade pieces when you can.",
+        Leak.LostMaterial => "Before you move, play out their forcing replies in your head (checks, captures, threats) two moves deep. If one of them wins something, find another move.",
         Leak.TimeTrouble => "Play the opening and obvious recaptures quickly, and keep at least a third of your time for the last 20 moves.",
         _ => "Replay these moments and compare your move with the better one; look for the idea, not just the move.",
     };

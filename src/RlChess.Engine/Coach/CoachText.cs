@@ -31,6 +31,8 @@ public static class CoachText
                 $"{f.Played} allowed a {Tactics.Name(d.Motif)}: {SanLine(after, ea?.Line ?? [], 2 * Math.Max(1, ea?.Score.Mate ?? 1) - 1)}.",
             Leak.TacticAgainst =>
                 $"{f.Played} allowed a {Tactics.Name(d.Motif)}: {SanLine(after, ea?.Line ?? [], 3)}{(d.PieceLost != PieceType.None ? $" wins your {piece}" : "")}.",
+            Leak.LostMaterial =>
+                $"{f.Played} let them win material by force: {SanLine(after, ea?.Line ?? [], 4)}{(d.PieceLost != PieceType.None ? $" (your {piece} goes)" : "")}.",
             Leak.MissedTactic when eb.Score.Mate is int m && m > 0 =>
                 $"You had {f.Best}{MotifNote(d.Motif)}, which forces mate in {m}. You played {f.Played} instead.",
             Leak.MissedTactic =>

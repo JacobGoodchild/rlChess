@@ -147,31 +147,39 @@ public static class Tactics
 
     /// <summary>
     /// A piece can't move without exposing a more valuable one (or the king) behind it to a line piece,
-    /// and the line goes on to win the pinned piece. Checked before and after the first move.
+    /// and the line wins the pinned piece while it is still pinned.
     /// </summary>
     public static bool IsPin(Position start, IReadOnlyList<Move> line)
     {
         var attacker = start.SideToMove;
         var victim = attacker.Opponent();
-        var pinned = new HashSet<int>();
-        var after = start.Clone();
-        after.MakeMove(line[0]);
-        foreach (var pos in new[] { start, after })
-            foreach (int s in Board.Squares(pos.ColorBitboard(attacker)))
-            {
-                if (pos[s].Type() is not (PieceType.Bishop or PieceType.Rook or PieceType.Queen)) continue;
-                foreach (var (front, back) in XRays(pos, s, victim))
-                {
-                    var ft = pos[front].Type();
-                    var bt = pos[back].Type();
-                    int bv = bt == PieceType.King ? 100 : Board.Value(bt);
-                    if (ft != PieceType.King && Board.Value(ft) >= 3 && bv > Board.Value(ft)) pinned.Add(front);
-                }
-            }
-        if (pinned.Count == 0) return false;
-        for (int i = 0; i <= 4 && i < line.Count; i += 2)
-            if (line[i].IsCapture && pinned.Contains(line[i].To)) return true;
+        // Walk the line; at each attacker move that captures, check the captured piece is pinned right then
+        // (standing between an attacking line piece and a more valuable piece or the king), not just at some earlier point.
+        var p = start.Clone();
+        for (int i = 0; i <= 4 && i < line.Count; i++)
+        {
+            if (!p.IsLegal(line[i])) return false;
+            if (i % 2 == 0 && line[i].IsCapture && PinnedSquares(p, attacker, victim).Contains(line[i].To)) return true;
+            p.MakeMove(line[i]);
+        }
         return false;
+    }
+
+    private static HashSet<int> PinnedSquares(Position pos, Color attacker, Color victim)
+    {
+        var pinned = new HashSet<int>();
+        foreach (int s in Board.Squares(pos.ColorBitboard(attacker)))
+        {
+            if (pos[s].Type() is not (PieceType.Bishop or PieceType.Rook or PieceType.Queen)) continue;
+            foreach (var (front, back) in XRays(pos, s, victim))
+            {
+                var ft = pos[front].Type();
+                var bt = pos[back].Type();
+                int bv = bt == PieceType.King ? 100 : Board.Value(bt);
+                if (ft != PieceType.King && Board.Value(ft) >= 3 && bv > Board.Value(ft)) pinned.Add(front);
+            }
+        }
+        return pinned;
     }
 
     /// <summary>For a line piece on <paramref name="s"/>: pairs (first victim piece hit, the victim piece right behind it) along each of its lines.</summary>

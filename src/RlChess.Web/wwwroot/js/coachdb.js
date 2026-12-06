@@ -1,0 +1,71 @@
+// The Coach's storage: IndexedDB (localStorage is too small for hundreds of games and their analysis).
+// Every value is a string; the C# side decides what's in it. Stores: games, analysis, meta, cards.
+const NAME = "rlchess-coach";
+const STORES = ["games", "analysis", "meta", "cards"];
+let dbPromise = null;
+
+function open() {
+  if (dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve, reject) => {
+    const req = indexedDB.open(NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => { dbPromise = null; reject(req.error); };
+  });
+  return dbPromise;
+}
+
+function run(store, mode, work) {
+  return open().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(store, mode);
+    const result = work(tx.objectStore(store));
+    tx.oncomplete = () => resolve(result && "result" in result ? result.result : null);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  }));
+}
+
+export function put(store, key, value) { return run(store, "readwrite", s => { s.put(value, key); }); }
+
+export function putMany(store, keys, values) {
+  return run(store, "readwrite", s => { for (let i = 0; i < keys.length; i++) s.put(values[i], keys[i]); });
+}
+
+export async function get(store, key) { const v = await run(store, "readonly", s => s.get(key)); return v ?? null; }
+
+export function remove(store, key) { return run(store, "readwrite", s => { s.delete(key); }); }
+
+// Every key and value of a store, as one flat array [key0, value0, key1, value1, ...] (simple to pass to .NET).
+export function all(store) {
+  return open().then(db => new Promise((resolve, reject) => {
+    const flat = [];
+    const tx = db.transaction(store, "readonly");
+    const req = tx.objectStore(store).openCursor();
+    req.onsuccess = () => {
+      const c = req.result;
+      if (c) { flat.push(String(c.key), String(c.value)); c.continue(); }
+    };
+    tx.oncomplete = () => resolve(flat);
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+export async function clearAll() {
+  const db = await open();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORES, "readwrite");
+    for (const s of STORES) tx.objectStore(s).clear();
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+// Reads a file the user picked (PGN or a Coach backup) as text.
+export function readFile(input) {
+  const file = input.files && input.files[0];
+  if (!file) return Promise.resolve(null);
+  return file.text();
+}

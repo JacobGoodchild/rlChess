@@ -19,7 +19,8 @@ computer players (minimax, and later a reinforcement-learning player trained by 
 | `.github/workflows` | GitHub automation: build and deploy the site; test bot changes and update ratings; run your bot on lichess; make training data. |
 
 **On the website:** Play (against a bot, a friend on the same device, or [online with a link](#play-a-friend-online)),
-Arena (watch bots play), [Puzzles](#puzzles), Games (your history), Bots (ratings, puzzle ratings and
+Arena (watch bots play), [Coach](#coach-why-you-lose-on-chesscom) (why you lose your chess.com games, and daily
+puzzles from your own mistakes), [Puzzles](#puzzles), Games (your history), Bots (ratings, puzzle ratings and
 version tests) and the board Editor.
 
 ## Build, run, test
@@ -395,6 +396,35 @@ foreach (var sample in TrainingSet.Read("training-data.csv"))
 ```
 
 Nothing in rlChess uses this data by itself; it's there for when you want it.
+
+## Coach: why you lose on chess.com
+
+The *Coach* page takes a chess.com username, fetches the newest games (200 by default) from chess.com's
+public API, and has Stockfish analyse them in your browser (two at a time, newest first, while the page is
+open; it resumes after a reload). Then it shows, for one time control or all:
+
+- **Today:** your last session's mistakes to look at (each opens on the board at that move, with the
+  game review's badges and eval bar), and how many *mistake puzzles* are due.
+- **Your #1 leak:** the kind of mistake that cost you the most win chances, what it means, one habit to
+  fix it, and a week-by-week chart. Below it, every mistake type with its count and cost.
+- **Where your games are lost** (the decisive mistake of each loss), **Tactics** (patterns you fell for /
+  missed), **Time** (mistakes per move when low on time or moving instantly; losses on time),
+  **Openings** (score and your winning chances after move 10), **Converting** (wins from winning
+  positions, saves from lost ones) and **Progress** (blunders per game and accuracy per week).
+
+Every number opens the positions behind it. The "why" comes from hand-written rules, not AI: each mistake
+is checked for a hanging piece, a threat that was already there, a named tactic (fork, pin, skewer,
+discovered attack, back-rank mate, mate in a few) or a missed win of your own; when the rules aren't sure it
+says "other". Thresholds are in `src/RlChess.Engine/Coach/CoachThresholds.cs`; the rules and their tests
+are in `Coach/Detector.cs`, `Coach/Tactics.cs` and `tests/.../CoachDetectorTests.cs`.
+
+**Mistake puzzles:** a mistake becomes a puzzle when the better move was clearly the only good one. They
+come back after 1, 3, 7, 21 and 60 days when you solve them, and the next day when you don't (spaced
+repetition). Solve them from the Coach page or Puzzles → *Your mistakes*.
+
+Your data stays in the browser (IndexedDB). *Your data* at the bottom of the page has a backup download /
+restore (to move it to another computer), *Clear my data*, and *Add a PGN file* (chess.com: Archive → select
+games → Download), which also works if chess.com's API can't be reached.
 
 ## Puzzles
 

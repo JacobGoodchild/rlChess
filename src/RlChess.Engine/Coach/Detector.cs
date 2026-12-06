@@ -16,6 +16,8 @@ public enum Leak
     ThrewWin,
     /// <summary>Mistakes made with little time left on the clock.</summary>
     TimeTrouble,
+    /// <summary>Stockfish's reply wins at least 2 pawns' worth through a short forcing line that isn't one of the named patterns.</summary>
+    LostMaterial,
     /// <summary>A mistake the detectors couldn't name confidently.</summary>
     Other,
 }
@@ -25,7 +27,8 @@ public static class Leaks
     public static string Id(Leak l) => l switch
     {
         Leak.HungPiece => "hung-piece", Leak.MissedThreat => "missed-threat", Leak.TacticAgainst => "tactic-against",
-        Leak.MissedTactic => "missed-tactic", Leak.ThrewWin => "threw-win", Leak.TimeTrouble => "time-trouble", _ => "other",
+        Leak.MissedTactic => "missed-tactic", Leak.ThrewWin => "threw-win", Leak.TimeTrouble => "time-trouble",
+        Leak.LostMaterial => "lost-material", _ => "other",
     };
 
     public static Leak FromId(string id) => Enum.GetValues<Leak>().FirstOrDefault(l => l != Leak.None && Id(l) == id, Leak.None);
@@ -38,6 +41,7 @@ public static class Leaks
         Leak.MissedTactic => "Missed wins",
         Leak.ThrewWin => "Throwing away winning positions",
         Leak.TimeTrouble => "Mistakes when low on time",
+        Leak.LostMaterial => "Losing material to forcing lines",
         _ => "Other mistakes",
     };
 
@@ -104,6 +108,9 @@ public static class Detector
                 if (threat is { IsMate: false } t2 && LineCapturesOn(line, t2.Move.To, attackerMovesOnly: true) && t2.Move.To != played.To
                     && before[t2.Move.To].IsColor(before.SideToMove))
                     return new Detection(Leak.MissedThreat, Motif.None, before[t2.Move.To].Type(), t2.Move.To, punish, t2.Move);
+                // Material goes, but not by a pattern we can name: say just that.
+                var (lostPiece, lostSq) = FirstLoss(after, line);
+                return new Detection(Leak.LostMaterial, Motif.None, lostPiece, lostSq, punish, null);
             }
         }
 
