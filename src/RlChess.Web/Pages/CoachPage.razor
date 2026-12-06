@@ -85,7 +85,7 @@
             <div class="sync">
                 <div class="sync-line">
                     @if (Coach.Syncing) { <span class="spinner"></span><span>@Coach.SyncMessage</span> }
-                    else if (Coach.SyncError is { } err) { <span class="bad-text">@err</span> }
+                    else if (Coach.SyncError is { } err && total > 0) { <span class="bad-text">@err</span> }
                     else if (Coach.SyncMessage is { } msg) { <span>@msg</span> }
                     else if (Coach.LastSync is { } ls) { <span>Synced @Ago(ls)</span> }
                     <button class="btn small" disabled="@Coach.Syncing" @onclick="Sync">Sync</button>
