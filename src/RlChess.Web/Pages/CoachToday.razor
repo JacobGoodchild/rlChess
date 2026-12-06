@@ -277,6 +277,7 @@
         if (step.Puzzle is null && san == step.Source.Played)
         {
             _message = "That's the move you played in the game. Try something else.";
+            StateHasChanged();
             await Task.Delay(600);
             Undo();
             return;
@@ -322,6 +323,7 @@
         _status = Status.Done;
         await Coach.MarkSeen(step.Source);
         if (step.Source.Puzzle is { } pz) await Coach.RecordPuzzle(pz.Id, ok);
+        StateHasChanged();
         if (!ok)
         {
             StateHasChanged();
@@ -347,6 +349,7 @@
         Play(_start, b);
         _badgeSquare = b.To;
         _badge = MoveLabel.Best;
+        StateHasChanged();
         await Sound(_start, b);
     }
 
@@ -357,6 +360,7 @@
         _pos.MakeMove(move);
         _lastMove = move;
         _positionKey++;
+        StateHasChanged(); // moves also happen after awaits outside an event handler
     }
 
     private void Undo()
