@@ -1698,3 +1698,9 @@ kbd { font: 11px var(--font); border: 1px solid var(--line); border-bottom-width
 .pair-name.lesson-name { color: var(--accent-strong); text-decoration: none; } .pair-name.lesson-name:hover { text-decoration: underline; }
 .finish .control-row { flex-wrap: wrap; }
 .finish-badge.soft { background: var(--accent); box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 25%, transparent); }
+.checkup-card { display: flex; gap: 12px; align-items: center; background: var(--panel); border-radius: var(--radius); box-shadow: var(--shadow); padding: 12px 14px; color: var(--text); text-decoration: none; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+.checkup-card:hover { border-color: var(--accent); }
+.checkup-card b { color: var(--text-strong); }
+.checkup-go { margin-left: auto; font-weight: 700; color: var(--accent-strong); white-space: nowrap; }
+.checkup-link { align-self: center; font-size: 13px; color: var(--accent-strong); text-decoration: none; padding: 0 6px; }
+.band { scroll-margin-top: 70px; }

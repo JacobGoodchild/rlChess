@@ -18,6 +18,7 @@
         <div class="learn-summary">
             <div><b>@_lessons.Count(l => Coach.LessonState(l.Id).Done)</b><span>of @_lessons.Count done</span></div>
             <div><b>@_lessons.Count(l => Coach.LessonState(l.Id).Mastered)</b><span>mastered</span></div>
+            <a class="checkup-link" href="learn/checkup" title="Find your starting level">Check-up</a>
         </div>
     </header>
 
@@ -37,6 +38,14 @@
     }
     else
     {
+        @if (!_lessons.Any(l => Coach.LessonState(l.Id).Done))
+        {
+            <a class="checkup-card" href="learn/checkup">
+                <span class="lesson-icon band-2">?</span>
+                <span><b>Not sure where to start?</b> Take the check-up: @(2 * _lessons.Select(l => l.Band).Distinct().Count(b => b < 4)) positions, about two minutes. It suggests the level to begin with.</span>
+                <span class="checkup-go">Start →</span>
+            </a>
+        }
         @if (_forYou.Count > 0)
         {
             <section class="for-you">
@@ -62,7 +71,7 @@
             var list = _lessons.Where(l => l.Band == band).ToList();
             if (list.Count == 0) continue;
             int done = list.Count(l => Coach.LessonState(l.Id).Done);
-            <section class="band band-@band @(band == _myBand ? "mine" : "")">
+            <section class="band band-@band @(band == _myBand ? "mine" : "")" id="band-@band">
                 <h2>
                     @Lesson.BandNames[band] <span class="band-range">@Lesson.BandRanges[band]</span>
                     @if (band == _myBand) { <span class="you-tag">your level</span> }

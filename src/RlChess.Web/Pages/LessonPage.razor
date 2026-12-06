@@ -60,7 +60,7 @@
                     <span class="lesson-icon band-@_lesson.Band">@Glyph(_lesson.Icon)</span>
                     <div>
                         <h1>@_lesson.Title</h1>
-                        <div class="lesson-band">@Lesson.BandNames[_lesson.Band] · @Lesson.BandRanges[_lesson.Band]</div>
+                        <div class="lesson-band">@(_quiz ? (_phase == Phase.Steps && _index < _quizBands.Count ? $"Position {_index + 1}: {Lesson.BandNames[_quizBands[_index]]} level" : "Check-up") : $"{Lesson.BandNames[_lesson.Band]} · {Lesson.BandRanges[_lesson.Band]}")</div>
                     </div>
                 </div>
 
@@ -155,7 +155,13 @@
     {
         await Prefs.LoadAsync();
         _ = Coach.LoadAsync();
-        _lesson = await Library.GetAsync(Id);
+        _quiz = Id == "checkup";
+        if (_quiz)
+        {
+            (_lesson, _quizBands) = await Library.CheckupAsync();
+            _quizOk = new bool?[_lesson.Steps.Count];
+        }
+        else _lesson = await Library.GetAsync(Id);
         _missing = _lesson is null;
         if (_lesson is null) return;
         _starts = _lesson.StartPositions();
@@ -243,9 +249,28 @@
         SetPosition(p, last);
     }
 
+    // The check-up quiz: one attempt per position, then a suggested starting band.
+    private bool _quiz;
+    private List<int> _quizBands = new();
+    private bool?[] _quizOk = [];
+
+    private int SuggestedBand()
+    {
+        for (int i = 0; i < _quizOk.Length; i++)
+            if (_quizOk[i] != true) return _quizBands[i];
+        return Math.Min(4, (_quizBands.Count == 0 ? 0 : _quizBands.Max()) + 1);
+    }
+
     private async Task FinishSteps()
     {
         _phase = Phase.Finished;
+        if (_quiz)
+        {
+            _extraArrows.Clear();
+            _badgeSquare = -1;
+            await Prefs.PlaySound("gameover");
+            return;
+        }
         var prog = Coach.LessonState(_lesson!.Id);
         if (!prog.Done) await Coach.SaveLesson(_lesson.Id, prog with { Done = true, Last = DateTime.UtcNow });
         else await Coach.SaveLesson(_lesson.Id, prog with { Last = DateTime.UtcNow });
@@ -293,6 +318,7 @@
                 return;
             }
             _try = TryState.Solved;
+            if (_quiz) _quizOk[_index] ??= _misses == 0;
             _say = (_misses == 0 ? "Correct. " : "That's it. ") + (s.Why ?? "");
             if (_altFinish) _say = $"That works too. (The line in this lesson starts with {expected}.) " + (s.Why ?? "");
             _sayKind = "ok";
@@ -321,6 +347,7 @@
                 // As good as the lesson's move: accept it (the content checker makes this rare).
                 _try = TryState.Solved;
                 _altFinish = true;
+                if (_quiz) _quizOk[_index] ??= true;
                 _say = $"That works too: Stockfish rates it as highly. The idea of this lesson is {expected}. " + (s.Why ?? "");
                 _sayKind = "ok";
                 _badgeSquare = move.To;
@@ -350,6 +377,7 @@
         StateHasChanged();
         await Task.Delay(1700);
         if (gen != _generation) return;
+        if (_quiz) { _quizOk[_index] = false; await ShowAnswer(); return; }
         _try = TryState.Trying;
         _badgeSquare = -1;
         SetPosition(before, _ply > 0 ? _lastBeforeTry : null);
@@ -371,6 +399,7 @@
         if (s is null || s.Kind != StepKind.Try || _try is TryState.Solved or TryState.Shown) return;
         _generation++;
         int gen = _generation;
+        if (_quiz) _quizOk[_index] = false;
         _try = TryState.Shown;
         _extraArrows.Clear();
         _say = "Here's the answer. " + (s.Why ?? "");
@@ -780,6 +809,21 @@
 
     private RenderFragment FinishBody() => __builder =>
     {
+        if (_quiz)
+        {
+            int right = _quizOk.Count(x => x == true), band = SuggestedBand();
+            <div class="finish">
+                <div class="finish-badge"><span>@right</span></div>
+                <h2>@right of @_quizOk.Length right</h2>
+                <p class="lead">Start with the <b>@Lesson.BandNames[band]</b> lessons (@Lesson.BandRanges[band]).</p>
+                <p class="note">@(right == _quizOk.Length ? "You found every one. Pick anything from the top bands, or go straight to the lessons your Coach suggests." : band == 0 ? "The first position caught you out, so the beginner lessons are the right place: they're short, and the later levels build on them." : "That's the first level where a position caught you out. The easier lessons are still there if you want a refresher.")</p>
+                <div class="control-row">
+                    <button class="btn primary" @onclick="@(() => Nav.NavigateTo($"learn#band-{band}"))">Show me those lessons</button>
+                    <button class="btn" @onclick="Restart">Try again</button>
+                </div>
+            </div>
+            return;
+        }
         var prog = Coach.LessonState(_lesson!.Id);
         bool good = _roundDone is not { } r0 || r0.Right * 2 >= r0.Size;
         <div class="finish">

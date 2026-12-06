@@ -14,6 +14,8 @@
     { "kind": "show", "text": "How the draw works.",
       "moves": ["Rb6", "e6", "Rb1", "Kd6", "Rd1+", "Ke5", "Re1+"],
       "notes": ["Waiting on the 6th rank: the white king can't advance.", "White pushes the pawn, so the king loses its shelter.", "Now the rook drops to the back.", "", "Checks from behind start.", "", "And they never stop. Draw."] },
-    { "kind": "recap", "text": "Attacking: pawn on the 7th, king in front, rook to the 4th rank to build the bridge. Defending: rook on your 3rd rank until the pawn comes forward, then checks from behind." }
+    { "kind": "explain", "fen": "R7/P4k2/8/8/8/8/r7/6K1 w - - 0 1", "text": "One more trick that comes up all the time: your rook is in front of your own a-pawn, and their rook sits behind it. If their king wanders away from g7 and h7, the pawn can be used as bait.", "arrows": ["a8h8g", "h8h7g"] },
+    { "kind": "try", "text": "White to move and win. Their king is on f7, not g7.", "moves": ["Rh8", "Rxa7", "Rh7+"], "hint": "Move the rook off the a-file to a square where it can give check on the 7th rank.", "why": "Rh8! If they take the pawn, Rh7+ skewers the king and the rook on a7. If they don't, the pawn queens next move." },
+    { "kind": "recap", "text": "Attacking: pawn on the 7th, king in front, rook to the 4th rank to build the bridge. Defending: rook on your 3rd rank until the pawn comes forward, then checks from behind. And watch for the Rh8 skewer trick when a rook stands in front of a passed a-pawn." }
   ]
 }

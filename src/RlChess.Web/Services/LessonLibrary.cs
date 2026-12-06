@@ -30,6 +30,41 @@ public sealed class LessonLibrary(HttpClient http, PuzzleBank puzzles)
         catch (Exception e) { Console.WriteLine($"[rlChess] Couldn't load lesson {id}: {e.Message}"); _lessons.Remove(id); return null; }
     }
 
+    /// <summary>
+    /// The check-up: two "you try" positions from each band (taken from the lessons, so already checked by
+    /// Stockfish), easiest first. Returns the quiz as a lesson, and the band of each step.
+    /// </summary>
+    public async Task<(Lesson Quiz, List<int> Bands)> CheckupAsync()
+    {
+        var steps = new List<LessonStep>();
+        var bands = new List<int>();
+        foreach (var group in (await IndexAsync()).Where(l => l.Band < 4).GroupBy(l => l.Band).OrderBy(g => g.Key))
+        {
+            int taken = 0;
+            foreach (var meta in group)
+            {
+                if (taken == 2) break;
+                if (await GetAsync(meta.Id) is not { } lesson) continue;
+                var starts = lesson.StartPositions();
+                int i = lesson.Steps.ToList().FindIndex(s => s.Kind == StepKind.Try && s.Moves.Count <= 3);
+                if (i < 0) continue;
+                var t = lesson.Steps[i];
+                steps.Add(new LessonStep
+                {
+                    Kind = StepKind.Try, Fen = starts[i].ToFen(), Text = t.Text, Moves = t.Moves, Accept = t.Accept,
+                    Mate = t.Mate, Why = t.Why, Hint = null,
+                });
+                bands.Add(group.Key);
+                taken++;
+            }
+        }
+        var quiz = new Lesson
+        {
+            Id = "checkup", Title = "Where should I start?", Hook = "A quick check-up", Band = 0, Icon = "K", Steps = steps,
+        };
+        return (quiz, bands);
+    }
+
     /// <summary>How often each mistake id comes up in a Coach report (causes and tactic motifs).</summary>
     public static Dictionary<string, int> MistakeCounts(CoachReport r)
     {

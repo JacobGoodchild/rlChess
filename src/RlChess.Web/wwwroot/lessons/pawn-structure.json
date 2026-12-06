@@ -11,6 +11,8 @@
     { "kind": "explain", "fen": "r1bq1rk1/pp2bppp/2np1n2/4p3/4P3/1NN1B3/PPP1BPPP/R2Q1RK1 w - - 0 9",
       "text": "A backward pawn has fallen behind its neighbours and can't safely advance, like Black's d6 pawn here: it sits on an open file, it can't be defended by another pawn, and the square in front of it (d5) is White's. Pile up on it with rooks and keep a piece on the square in front.",
       "marks": ["d6", "d5!"] },
+    { "kind": "explain", "fen": "8/ppp5/6k1/PPP5/8/8/8/7K w - - 0 1", "text": "Pawn structure is also about the endgame. Three pawns facing three, with both kings far away: one side can give up two pawns to force the third through. This is called a breakthrough.", "marks": ["b6", "a8", "c8"] },
+    { "kind": "try", "text": "White to move. Make a queen.", "moves": ["b6", "axb6", "c6"], "accept": [], "hint": "Push the middle pawn first.", "why": "b6! After axb6, c6! and either a6 or c7 runs through. After cxb6 instead, a6! does the same job. Their king is too far away to help." },
     { "kind": "recap", "text": "Before trading or pushing pawns, look at the structure that's left. Weak pawns are targets; the squares in front of them are homes for enemy pieces. Ahead in the endgame, aim at the weakest enemy pawn." }
   ]
 }
