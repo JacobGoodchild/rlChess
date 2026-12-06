@@ -43,7 +43,16 @@ public sealed class CoachReport
     /// <summary>The leaks by cost, biggest first ("other" last).</summary>
     public List<LeakSummary> Leaks { get; private init; } = new();
     /// <summary>The single biggest leak (the headline), or null with too little data.</summary>
-    public LeakSummary? Focus => Leaks.FirstOrDefault(l => l.Leak != Leak.Other && l.Findings.Count >= 2);
+    public LeakSummary? Focus => FocusLeak is Leak f ? LeakOf(f) : null;
+    private Leak? FocusLeak { get; init; }
+
+    /// <summary>
+    /// Can this leak be the headline? Not "other" (nothing to act on), at least 2 mistakes, and "low on time"
+    /// only if mistakes really are more frequent when low on time (otherwise late mistakes would be blamed on the clock).
+    /// </summary>
+    private static bool CanLead(LeakSummary l, TimeStats t) =>
+        l.Leak != Leak.Other && l.Findings.Count >= 2 &&
+        (l.Leak != Leak.TimeTrouble || t.Low.Moves >= 20 && t.NotLow.Moves >= 20 && TimeStats.Rate(t.Low) >= 1.5 * TimeStats.Rate(t.NotLow));
     public List<LossCause> LossCauses { get; private init; } = new();
     public List<MotifCount> Motifs { get; private init; } = new();
     public TimeStats Time { get; private init; } = null!;
@@ -104,7 +113,7 @@ public sealed class CoachReport
             .Select(x => new OpeningRow(x.Key.Me, x.Key.Item2, x.ToList()))
             .OrderByDescending(o => o.Games.Count).ToList();
 
-        var focus = leaks.FirstOrDefault(l => l.Leak != Leak.Other && l.Findings.Count >= 2)?.Leak;
+        var focus = leaks.FirstOrDefault(l => CanLead(l, time))?.Leak;
         var weeks = games.GroupBy(g => WeekStart(g.When))
             .OrderBy(x => x.Key)
             .Select(x => new WeekPoint(x.Key, x.Count(),
@@ -122,6 +131,7 @@ public sealed class CoachReport
             HadWinning = games.Where(g => g.MaxWin >= CoachThresholds.Winning).ToList(),
             HadLosing = games.Where(g => g.MinWin <= CoachThresholds.Losing).ToList(),
             Weeks = weeks,
+            FocusLeak = focus,
         };
     }
 

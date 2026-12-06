@@ -99,10 +99,18 @@ public class CoachDetectorTests
     }
 
     [Fact]
-    public void NoMissedTactic_WhenSeveralMovesAreFine()
+    public void MissedWin_EvenWhenAnotherMoveAlsoWon()
     {
-        // Two moves about as good as each other: there was no single winning shot to miss.
+        // Nc7+ wins the rook; suppose a second move was nearly as good. a3 still missed the win.
         var d = Run("r3k3/ppp5/8/1N6/8/8/PPP5/4K3 w - - 0 1", "a2a3", 487, "b5c7 e8d7 c7a8 d7c8", 338, "e8d7", secondBefore: 450);
+        Assert.Equal(Leak.MissedTactic, d.Cause);
+    }
+
+    [Fact]
+    public void NoMissedWin_WhenTheBetterMoveWinsNoMaterial()
+    {
+        // The better move is quiet (Kd2): a worse move is still a mistake, but not a missed win.
+        var d = Run("r3k3/ppp5/8/1N6/8/8/PPP5/4K3 w - - 0 1", "a2a3", 100, "e1d2 e8d7", 150, "e8d7", secondBefore: 90);
         Assert.Equal(Leak.Other, d.Cause);
     }
 

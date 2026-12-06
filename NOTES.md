@@ -264,3 +264,32 @@ A disabled "Lessons (soon)" tab marks where part 2 goes.
   "Blocked: archive crawl was too heavy" (403) after one request for a huge account's month: local tests
   serve a fake archive via Playwright `page.route` (games from `Arena --p1 stockfish:1320 --p2
   stockfish:1450`, clocks added by a script).
+
+### Budget (measured)
+- `CoachBudget.Default`: pass 1 = 30,000 nodes per position, one line; pass 2 = 300,000 nodes, two lines
+  (before his move) / one line (after it), only for his moves the quick pass flags (≥ 7 win% lost).
+- Headless Chromium in the cloud sandbox, 2 workers, test games of ~108 plies: first game done in ~10 s,
+  then ~7–8 games a minute (≈ 25–30 min for 200 games; real blitz games are shorter, so faster). The page
+  shows "about N min left" from the measured speed. Nodes rather than time, so results don't depend on
+  the machine; raise `QuickNodes` if quick-pass noise turns out to flag too much or too little.
+- The deep pass is what the detectors and puzzles use (`GameAnalysis.At` prefers deep over quick).
+
+### Decisions / gotchas
+- "Missed win" = Stockfish's best line mates in ≤ 3 or wins ≥ 2 pawns more than his move got. Puzzles are
+  stricter (best ≥ 20 win% ahead of the second-best), so each has one answer.
+- Time trouble can only be the #1 leak if the mistake rate when low on time is ≥ 1.5× the normal rate
+  (otherwise late-game mistakes get blamed on the clock: the first version contradicted its own Time section).
+- Pins only count if the piece is still pinned when it's captured (a king walking away first isn't a pin).
+- On Stockfish-vs-Stockfish test games (weakened by UCI_Elo) about 60% of mistakes stay "other": those
+  games are full of quiet positional errors. Check the share on real games before adding detectors.
+- `Dictionary<TimeClass?, …>` can't hold the null ("all") key: reports are cached by an int.
+- `@bind` on the username box needs `@bind:event="oninput"`, or the button stays disabled until blur.
+
+### Ideas for next time (part 2 and beyond)
+- Lessons keyed by leak id; each lesson can end with the player's own positions of that kind (the
+  findings lists already exist) and the matching lichess puzzles by theme (fork, pin, skewer, …).
+- More detectors only if "other" stays big on real games: removal of the defender, trapped pieces (lines
+  longer than `LinePlies`), overloaded pieces, pawn-ending mistakes.
+- Lichess username as a second source (its API allows browser calls; `ChessCom.FromPgnFile` already reads
+  lichess PGN exports).
+- Pause analysis while a game is being played on the Play page instead of on leaving the Coach page.

@@ -114,12 +114,16 @@ public static class Detector
             }
         }
 
-        // Nothing bad happened to him directly: did he miss a clear win of his own?
-        if (PuzzleMiner.IsUniqueWin(evalBefore) && evalBefore.BestMove is Move best && best != played)
+        // Nothing bad happened to him directly: did he miss a win of his own? Stockfish's best line mates
+        // quickly or wins at least 2 pawns' worth of material (there may be more than one way to do it).
+        if (evalBefore.BestMove is Move best && best != played)
         {
             var line = evalBefore.Line.Count > 0 && evalBefore.Line[0] == best ? evalBefore.Line : new[] { best };
             bool mate = evalBefore.Score.Mate is int m && m > 0 && m <= CoachThresholds.ShortMate;
-            if (mate || Board.LineGain(before, line) >= CoachThresholds.MaterialSwing)
+            // What his move actually got (after the opponent's best reply line), compared with the best line.
+            var me = before.SideToMove;
+            int got = Board.Balance(Board.Play(after, evalAfter?.Line ?? [], 4), me) - Board.Balance(before, me);
+            if (mate || Board.LineGain(before, line) >= CoachThresholds.MaterialSwing && Board.LineGain(before, line) - got >= CoachThresholds.MaterialSwing)
                 return new Detection(Leak.MissedTactic, Tactics.Find(before, line, evalBefore.Score), PieceType.None, -1, null, null);
         }
 
