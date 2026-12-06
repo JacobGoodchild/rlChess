@@ -36,7 +36,27 @@ public static class GameReviewer
             await Task.Yield();
             if (ply < n) position.MakeMove(game.Moves[ply]);
         }
-        progress(n + 1, n + 1);
+        // Second look: when the engine's own first choice was played but the search after it scores the
+        // position much lower, the two searches disagree (one of them missed something, e.g. a sacrifice that
+        // mates a few moves later). Look again, deeper, before blaming the move.
+        var deeper = limit with
+        {
+            Depth = limit.Depth is int d ? d + 6 : null,
+            Time = limit.Time is TimeSpan t ? t * 3 : null,
+            Nodes = limit.Nodes is long nd ? nd * 4 : null,
+        };
+        position = Position.FromFen(game.StartFen);
+        for (int ply = 0; ply < n; ply++)
+        {
+            var move = game.Moves[ply];
+            position.MakeMove(move);
+            if (evals[ply].BestMove != move || position.GetResult().IsOver) continue;
+            double drop = evals[ply].Score.WinPercent - (100 - evals[ply + 1].Score.WinPercent);
+            if (drop < MoveReview.GoodBelow) continue;
+            cancellationToken.ThrowIfCancellationRequested();
+            evals[ply + 1] = await engine.AnalyseAsync(position, deeper, null, cancellationToken);
+            await Task.Yield();
+        }
 
         int bookPlies = book?.BookPlies(game) ?? 0;
         var moves = new List<ReviewedMove>(n);

@@ -304,7 +304,7 @@
                     <b>@m.Bot</b> · accuracy @m.Accuracy.ToString("0")% in @m.GamesReviewed game@(m.GamesReviewed == 1 ? "" : "s") ·
                     @foreach (var l in new[] { MoveLabel.Blunder, MoveLabel.Mistake, MoveLabel.Miss, MoveLabel.Inaccuracy })
                     {
-                        <span class="ms-count" title="@Badges.Meaning(l)"><span class="badge @Badges.Css(l)">@Badges.Glyph(l)</span> @m.Counts.GetValueOrDefault(l)</span>
+                        <span class="ms-count" title="@Badges.Meaning(l)"><span class="badge @Badges.Css(l)">@Badges.Icon(l)</span> @m.Counts.GetValueOrDefault(l)</span>
                     }
                 </div>
                 @if (m.Worst.Count == 0)
@@ -317,7 +317,7 @@
                         <button class="mistake-row" @onclick="() => OpenMistake(x)" title="Open this game at this move">
                             <span class="rn">#@x.GameNumber</span>
                             <span class="mv">@x.MoveText @x.Played</span>
-                            <span class="badge @Badges.Css(x.Label)">@Badges.Glyph(x.Label)</span>
+                            <span class="badge @Badges.Css(x.Label)">@Badges.Icon(x.Label)</span>
                             <span class="loss">−@x.Loss.ToString("0")%</span>
                             <span class="better">@(x.Better is null ? "" : $"better {x.Better}")</span>
                         </button>

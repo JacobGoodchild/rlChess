@@ -6,11 +6,14 @@ namespace RlChess.Engine.Coach;
 /// </summary>
 public static class CoachText
 {
-    public static string Sentence(Finding f, Position before, Game game, int ply, PositionEval eb, PositionEval? ea)
+    public static string Sentence(Finding f, Position before, Game game, int ply, PositionEval eb, PositionEval? ea) =>
+        Sentence(f, before, game.Moves[ply], eb, ea);
+
+    public static string Sentence(Finding f, Position before, Move played, PositionEval eb, PositionEval? ea)
     {
         var d = f.Detection;
         var after = before.Clone();
-        after.MakeMove(game.Moves[ply]);
+        after.MakeMove(played);
         string piece = Board.PieceName(d.PieceLost);
         string sq = d.Square >= 0 ? Square.Name(d.Square) : "";
         string punish = d.Punish is Move pm && after.IsLegal(pm) ? Notation.ToSan(after, pm) : "";
@@ -19,7 +22,7 @@ public static class CoachText
 
         string main = d.Cause switch
         {
-            Leak.HungPiece when d.Square == game.Moves[ply].To =>
+            Leak.HungPiece when d.Square == played.To =>
                 $"You played {f.Played}, but the {piece} on {sq} could simply be taken: {punish} won it.",
             Leak.HungPiece =>
                 $"After {f.Played} your {piece} on {sq} was left without enough defence, and {punish} won it.",

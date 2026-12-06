@@ -48,7 +48,7 @@ public static class MoveReview
     /// <summary>Win% given away for each label (lichess uses the same steps: 5 / 10 / 15).</summary>
     public const double ExcellentBelow = 2, GoodBelow = 5, InaccuracyBelow = 10, MistakeBelow = 15;
     /// <summary>A move is the "only move" if the next best one would lose at least this much win%.</summary>
-    public const double OnlyMoveGap = 15;
+    public const double OnlyMoveGap = 12;
 
     /// <summary>Labels one move.</summary>
     /// <param name="before">The position before the move.</param>
@@ -66,20 +66,28 @@ public static class MoveReview
 
         double winBefore = evalBefore.Score.WinPercent;
         double winAfter = AfterWin(after, evalAfter);
+        // When the move was the engine's second choice, the same search already scored it: trust the
+        // gentler of the two views (the search after the move can wobble by a few % on its own).
+        if (evalBefore.SecondMove is Move sm && sm == move && evalBefore.SecondScore is EvalScore s2 && !after.GetResult().IsOver)
+            winAfter = Math.Max(winAfter, s2.WinPercent);
         double loss = Math.Max(0, winBefore - winAfter);
         double accuracy = WinChances.MoveAccuracy(winBefore, winAfter);
         int legalMoves = isBook ? 0 : before.GetLegalMoves().Count;
         // The sacrifice check is the costly part: only made when the move could be brilliant (otherwise false).
-        bool sacrifice = !isBook && loss < ExcellentBelow && winAfter >= 50 && winBefore < 95 && IsSacrifice(before, move);
+        // A sacrifice that forces mate is brilliant even when the game was already won.
+        bool matingSac = evalBefore.Score.Mate is > 0 && evalBefore.BestMove == move;
+        bool sacrifice = !isBook && loss < ExcellentBelow && winAfter >= 50 && (winBefore < 95 || matingSac) && IsSacrifice(before, move);
         // The engine's own choice counts as best, unless deeper analysis after it disagrees a lot.
         bool isBest = evalBefore.BestMove is Move b && b == move && loss < GoodBelow || loss < 0.5;
 
         MoveLabel label;
         if (isBook) label = MoveLabel.Book;
         else if (legalMoves == 1) label = MoveLabel.Best; // forced: nothing to choose
-        else if (sacrifice && loss < ExcellentBelow && winAfter >= 50 && winBefore < 95) label = MoveLabel.Brilliant;
-        else if (loss < ExcellentBelow && evalBefore.SecondScore is EvalScore second
-                 && winAfter - second.WinPercent >= OnlyMoveGap && winAfter >= 40 && winBefore < 97) label = MoveLabel.Great;
+        else if (sacrifice) label = MoveLabel.Brilliant;
+        // Walking into a forced mate that wasn't there before is always a blunder, however lost the position was.
+        else if (evalAfter?.Score.Mate is > 0 && evalBefore.Score.Mate is not (< 0) && evalBefore.BestMove != move && !after.GetResult().IsOver)
+            label = MoveLabel.Blunder;
+        else if (IsOnlyMove(before, move, after, evalBefore, winBefore, loss)) label = MoveLabel.Great;
         else if (isBest) label = MoveLabel.Best;
         else if (loss < ExcellentBelow) label = MoveLabel.Excellent;
         else if (loss < GoodBelow) label = MoveLabel.Good;
@@ -90,6 +98,21 @@ public static class MoveReview
         else label = MoveLabel.Blunder;
 
         return new ReviewedMove(move, mover, label, winBefore, winAfter, accuracy, sacrifice);
+    }
+
+    /// <summary>
+    /// "Great": the move is (as good as) the engine's choice, every other move was much worse (by the
+    /// same search, so the two scores are comparable), and the position wasn't already lost or totally won.
+    /// Obvious moves don't count: mate in one, or simply taking a piece that was there for the taking.
+    /// </summary>
+    private static bool IsOnlyMove(Position before, Move move, Position after, PositionEval evalBefore, double winBefore, double loss)
+    {
+        if (loss >= ExcellentBelow || evalBefore.SecondScore is not EvalScore second) return false;
+        if (evalBefore.BestMove is Move b && b != move && loss >= 1) return false;
+        if (winBefore - second.WinPercent < OnlyMoveGap || winBefore < 30 || winBefore >= 97) return false;
+        if (after.IsCheckmate) return false;
+        if (move.IsCapture && Coach.Board.See(before, move) >= 2) return false;
+        return true;
     }
 
     /// <summary>Mover's win% after the move: from the game result if it ended, else the engine's view (flipped).</summary>

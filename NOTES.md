@@ -357,3 +357,9 @@ background build of 188 games 10.3 → 8.1 s in the browser. `MoveReview.Classif
 sacrifice check when a move could be "brilliant" (labelling 3.4 → 1.1 ms a game natively; also speeds up the
 Play page review). Natively a stored game now costs ~8 ms (was ~14): PGN parse ~3.9, rules ~3.6. In the
 browser the background build of 188 games is ~7.6 s and the page opens in ~2 s (runs vary by ±0.5 s). Next step if histories grow to 1000: store the findings, not just the evals.
+
+### Game review: bigger badges, explanations, sturdier labels
+- Badges are now bold drawn symbols that fill their circle (move list, board, explanation box); board badges stay inside the board on the top row / right column.
+- Every move gets one or two plain sentences under the accuracy line (`Coach/MoveExplainer.cs`): good moves get a short note, mistakes, misses and blunders reuse the Coach's detectors to say why, inaccuracies just name the better move.
+- Label fixes found on Morphy's Opera Game: (1) when the engine's own first choice was played but the search after it scores much lower, that position is analysed again deeper (depth +6, 3× time) before the move is blamed (15.Bxd7+ was a "blunder" before, now Best); (2) the engine's second choice keeps the score the same search gave it; (3) "Great" compares the best and second-best moves from the same search, needs a 12% gap, and skips mate-in-one and obvious captures; (4) walking into a forced mate is always a Blunder; (5) a sacrifice that forces mate is Brilliant even in a won position (16.Qb8+); (6) a trade (Bxf3 Qxf3) is no longer called a hanging piece (also fixes this in the Coach).
+- Review labels can still differ a little between runs: the review search is time-limited (1.5 s a position), so busy computers search less deeply.

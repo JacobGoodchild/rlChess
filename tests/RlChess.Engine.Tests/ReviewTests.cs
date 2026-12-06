@@ -85,6 +85,54 @@ public class MoveReviewTests
     }
 
     [Fact]
+    public void GreatIsNotForObviousCaptures()
+    {
+        // Taking a queen that was hanging is the only good move, but anyone would see it: just "Best".
+        var p = Position.FromFen("4k3/8/8/3q4/8/8/8/3QK3 w - - 0 1");
+        var take = M(p, "Qxd5");
+        Assert.Equal(MoveLabel.Best, MoveReview.Classify(p, take, Cp(900, take, second: -800), Cp(-900)).Label);
+    }
+
+    [Fact]
+    public void SecondChoiceTrustsTheSameSearch()
+    {
+        // Stockfish rated d4 nearly as good as e4 in the same search; a wobbly later look shouldn't call it an inaccuracy.
+        var p = new Position();
+        var e4 = M(p, "e4");
+        var d4 = M(p, "d4");
+        var before = Cp(30, e4, second: 15) with { SecondMove = d4 };
+        Assert.Equal(MoveLabel.Excellent, MoveReview.Classify(p, d4, before, Cp(70)).Label);
+    }
+
+    [Fact]
+    public void AllowingMateIsABlunderEvenWhenLost()
+    {
+        var p = new Position();
+        var e4 = M(p, "e4");
+        var a3 = M(p, "a3");
+        var mateAgainst = new PositionEval(EvalScore.MateIn(3), null);
+        // Already -11: a few % of winning chances at most, but walking into mate is still a blunder.
+        Assert.Equal(MoveLabel.Blunder, MoveReview.Classify(p, a3, Cp(-1100, e4), mateAgainst).Label);
+    }
+
+    [Fact]
+    public void EveryMoveGetsAnExplanation()
+    {
+        var p = Position.FromFen("4k3/8/8/3q4/8/8/8/3QK3 w - - 0 1");
+        var take = M(p, "Qxd5");
+        var ke2 = M(p, "Ke2");
+        var eb = Cp(900, take, second: -800) with { Line = [take] };
+        var best = MoveReview.Classify(p, take, eb, Cp(-900));
+        Assert.StartsWith("Qxd5 is the best move.", RlChess.Engine.Coach.MoveExplainer.Explain(p, take, best, eb, Cp(-900)));
+        var after = p.Clone(); after.MakeMove(ke2);
+        var ea = Cp(900, M(after, "Qxd1+")) with { Line = [M(after, "Qxd1+")] };
+        var bad = MoveReview.Classify(p, ke2, eb, ea);
+        var text = RlChess.Engine.Coach.MoveExplainer.Explain(p, ke2, bad, eb, ea);
+        Assert.StartsWith("Ke2 is a blunder.", text);
+        Assert.Contains("Qxd5", text);
+    }
+
+    [Fact]
     public void BrilliantIsASoundSacrifice()
     {
         // The classic bishop sacrifice on h7: the bishop can simply be taken by the king.

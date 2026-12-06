@@ -131,8 +131,10 @@ public static class Detector
             else if (gain >= CoachThresholds.MaterialSwing)
             {
                 // The punishing move simply takes one of his pieces, and he can't win enough back.
+                // A trade isn't a hanging piece: if his move took something on that square, that counts too.
+                int tookFirst = punish.To == played.To && played.IsCapture ? (played.IsEnPassant ? 1 : Board.Value(before[played.To].Type())) : 0;
                 if (punish.IsCapture && !punish.IsEnPassant && after[punish.To].Type() is var lost && Board.Value(lost) >= 3
-                    && Board.See(after, punish) >= CoachThresholds.MaterialSwing)
+                    && Board.See(after, punish) - tookFirst >= CoachThresholds.MaterialSwing)
                 {
                     bool wasHanging = punish.To != played.To && threat is { IsMate: false } t && t.Move.To == punish.To;
                     return new Detection(wasHanging ? Leak.MissedThreat : Leak.HungPiece, Motif.None, lost, punish.To, punish, wasHanging ? threat!.Move : null);

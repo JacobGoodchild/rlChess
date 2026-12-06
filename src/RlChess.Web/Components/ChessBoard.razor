@@ -36,7 +36,7 @@
 
         @if (BadgeSquare >= 0 && BadgeLabel != MoveLabel.None)
         {
-            <div class="board-badge" style="@Pos(BadgeSquare)" title="@BadgeLabel"><span class="badge @Badges.Css(BadgeLabel)">@Badges.Glyph(BadgeLabel)</span></div>
+            <div class="board-badge @EdgeClass(BadgeSquare)" style="@Pos(BadgeSquare)" title="@BadgeLabel"><span class="badge @Badges.Css(BadgeLabel)">@Badges.Icon(BadgeLabel)</span></div>
         }
         @if (HoverDests is not null && Dests is null)
         {
@@ -135,6 +135,15 @@
         int x = Orientation == Color.White ? file : 7 - file;
         int y = Orientation == Color.White ? 7 - rank : rank;
         return $"transform: translate({x * 100}%, {y * 100}%)";
+    }
+
+    /// <summary>"top" / "right" when the square is on the board's top row or right column (the badge stays inside there).</summary>
+    private string EdgeClass(int sq)
+    {
+        int file = Square.File(sq), rank = Square.Rank(sq);
+        int x = Orientation == Color.White ? file : 7 - file;
+        int y = Orientation == Color.White ? 7 - rank : rank;
+        return (y == 0 ? "top " : "") + (x == 7 ? "right" : "");
     }
 
     public static string PieceClass(Piece p) =>

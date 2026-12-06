@@ -529,6 +529,25 @@ public partial class Home : IAsyncDisposable
     private (int Square, MoveLabel Label) ShownBadge =>
         !_inVar && _viewPly > 0 && LabelOf(_viewPly - 1) is var l && l != MoveLabel.None ? (_game.Moves[_viewPly - 1].To, l) : (-1, MoveLabel.None);
 
+    private readonly Dictionary<int, string> _explained = new();
+    private GameReviewResult? _explainedFor;
+
+    /// <summary>The short explanation of the move just played in the position shown (null if none).</summary>
+    private string? ExplainShown()
+    {
+        if (_inVar || _viewPly <= 0 || _review is not { } r || r.Moves.Count != _game.Moves.Count) return null;
+        int ply = _viewPly - 1;
+        if (!ReferenceEquals(_explainedFor, r)) { _explained.Clear(); _explainedFor = r; }
+        if (_explained.TryGetValue(ply, out var text)) return text;
+        try
+        {
+            text = RlChess.Engine.Coach.MoveExplainer.Explain(_game.PositionAt(ply), _game.Moves[ply], r.Moves[ply], r.Evals[ply], r.Evals[ply + 1]);
+        }
+        catch (Exception) { text = ""; }
+        _explained[ply] = text;
+        return text;
+    }
+
     private async Task StartReview()
     {
         if (_reviewing || _game.Moves.Count == 0) return;

@@ -288,7 +288,7 @@
             <button class="move @(!_inVar && ply + 1 == _viewPly ? "active" : "")" @onclick="() => ShowMain(ply + 1)"
                     title="@(label == MoveLabel.None ? null : $"{label}: {Badges.Meaning(label)}")">
                 @_game.SanMoves[ply]
-                @if (label != MoveLabel.None) { <span class="badge @Badges.Css(label)">@Badges.Glyph(label)</span> }
+                @if (label != MoveLabel.None) { <span class="badge @Badges.Css(label)">@Badges.Icon(label)</span> }
             </button>
         }
     };
@@ -359,6 +359,18 @@
                     <div class="acc"><span class="side-dot white"></span><span class="acc-name">@NameOf(Color.White)</span><b>@r.WhiteAccuracy.ToString("0.0")%</b></div>
                     <div class="acc"><span class="side-dot black"></span><span class="acc-name">@NameOf(Color.Black)</span><b>@r.BlackAccuracy.ToString("0.0")%</b></div>
                 </div>
+                @if (ExplainShown() is { Length: > 0 } why)
+                {
+                    var l = LabelOf(_viewPly - 1);
+                    <div class="move-explain @Badges.Css(l)">
+                        <span class="badge @Badges.Css(l)">@Badges.Icon(l)</span>
+                        <p>@why</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="move-explain quiet"><p>Step through the moves to see what each one did.</p></div>
+                }
                 <EvalGraph WhiteWin="r.WhiteWin" Labels="r.Moves.Select(m => m.Label).ToList()" San="_game.SanMoves"
                            Current="@(_inVar ? -1 : _viewPly)" OnPick="ply => ShowMain(ply)" />
                 <table class="label-table">
@@ -368,7 +380,7 @@
                         if (w + b == 0) continue;
                         <tr title="@Badges.Meaning(l)">
                             <td class="lc">@w</td>
-                            <td class="ln"><span class="badge @Badges.Css(l)">@Badges.Glyph(l)</span> @l</td>
+                            <td class="ln"><span class="badge @Badges.Css(l)">@Badges.Icon(l)</span> @l</td>
                             <td class="lc">@b</td>
                         </tr>
                     }
