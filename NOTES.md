@@ -353,5 +353,7 @@ filter while analysing: 60–170 ms. **Opening the Coach with 200 analysed games
 findings rebuilt first), now 1.9 s: the newest 12 are built before the page shows, the rest (~10 s) in the
 background (`_toBuild`: they count as analysed and the workers skip them). Stored engine lines are now
 decoded lazily (`LazyLine`: only mistake positions read them): decoding 4.1 → 0.85 ms a game natively, the
-background build of 188 games 10.3 → 8.1 s in the browser. What's left per game (natively): PGN parse ~3.8 ms,
-rules ~5.6 ms. Next step if histories grow to 1000: store the findings, not just the evals.
+background build of 188 games 10.3 → 8.1 s in the browser. `MoveReview.Classify` now only runs the costly
+sacrifice check when a move could be "brilliant" (labelling 3.4 → 1.1 ms a game natively; also speeds up the
+Play page review). Natively a stored game now costs ~8 ms (was ~14): PGN parse ~3.9, rules ~3.6. In the
+browser the background build of 188 games is ~7.6 s and the page opens in ~2 s (runs vary by ±0.5 s). Next step if histories grow to 1000: store the findings, not just the evals.

@@ -68,8 +68,9 @@ public static class MoveReview
         double winAfter = AfterWin(after, evalAfter);
         double loss = Math.Max(0, winBefore - winAfter);
         double accuracy = WinChances.MoveAccuracy(winBefore, winAfter);
-        int legalMoves = before.GetLegalMoves().Count;
-        bool sacrifice = IsSacrifice(before, move);
+        int legalMoves = isBook ? 0 : before.GetLegalMoves().Count;
+        // The sacrifice check is the costly part: only made when the move could be brilliant (otherwise false).
+        bool sacrifice = !isBook && loss < ExcellentBelow && winAfter >= 50 && winBefore < 95 && IsSacrifice(before, move);
         // The engine's own choice counts as best, unless deeper analysis after it disagrees a lot.
         bool isBest = evalBefore.BestMove is Move b && b == move && loss < GoodBelow || loss < 0.5;
 

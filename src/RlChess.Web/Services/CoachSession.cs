@@ -173,10 +173,10 @@ public sealed class CoachSession(IJSRuntime js, HttpClient http, Openings openin
         foreach (var (info, stored) in later)
         {
             if (gen != _generation) return;
-            await Task.Yield();
+            if (n % 4 == 0) await Task.Yield(); // a breather for the page every few games (each one costs a few ms)
             LoadOne(info, stored, book);
             _toBuild.Remove(info.Id);
-            if (++n % 25 == 0) Changed();
+            if (++n % 50 == 0) Changed();
         }
         Changed();
         Console.WriteLine($"[rlChess] Coach: built {n} more stored games in {sw.ElapsedMilliseconds} ms.");
