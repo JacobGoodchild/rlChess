@@ -1,0 +1,31 @@
+{
+  "id": "punish",
+  "title": "Punish their mistakes",
+  "hook": "Their last move is the best clue on the board.",
+  "band": 2,
+  "icon": "N",
+  "minutes": 5,
+  "leaks": ["missed-chance", "missed-tactic", "mate-missed", "fork-missed"],
+  "themes": ["fork", "mateIn1", "hangingPiece"],
+  "steps": [
+    { "kind": "explain", "fen": "rnbqkbnr/pppp1ppp/8/4p3/6P1/5P2/PPPPP2P/RNBQKBNR b KQkq g3 0 2", "orient": "black",
+      "text": "Most games at club level are decided by a mistake that the other player didn't notice. Before you think about your own plan, ask one question: what did their last move allow? Here White has pushed f3 and g4, and the diagonal from d8 to their king is wide open.",
+      "arrows": ["d8h4r"], "marks": ["e1!"] },
+    { "kind": "try",
+      "text": "Black to move. Punish it.",
+      "moves": ["Qh4#"], "mate": true,
+      "hint": "Which piece can reach the open diagonal towards e1?",
+      "why": "Qh4# is mate: nothing can block on f2 or g3, and the king has no square. Two careless pawn moves were enough." },
+    { "kind": "explain", "fen": "r3k2r/ppp1bppp/q7/3N4/8/8/PPP2PPP/R2QK2R w KQkq - 0 1",
+      "text": "Usually the mistake is quieter. Black has just played ...Qa6, attacking your pawn on a2. The natural reply is to defend it. But first, look at what the queen move did: the king on e8, the rook on a8 and now the queen on a6 can all be hit by one knight from c7.",
+      "marks": ["c7"] },
+    { "kind": "try",
+      "text": "White to move. What did ...Qa6 allow?",
+      "moves": ["Nxc7+", "Kf8", "Nxa6"],
+      "hint": "A knight on c7 would attack e8, a8 and a6.",
+      "why": "Nxc7+ is check, so Black has no time to save the queen: Kf8 is forced (the d-file is covered by your queen), and Nxa6 takes it." },
+    { "kind": "explain",
+      "text": "A quick habit after every move they make, before your own plan: did a piece become loose (no defender)? Did their king lose a defender or a pawn shield? Did two of their pieces end up a knight's jump or a straight line apart? Ten seconds, every move. It finds more points than any opening trap." },
+    { "kind": "recap", "text": "Their mistakes are your best chances. After every opponent move, ask what it just allowed: loose pieces, an open king, two pieces that one move can hit. Check the forcing moves (checks, captures, threats) first." }
+  ]
+}

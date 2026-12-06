@@ -1,0 +1,29 @@
+{
+  "id": "pawn-races",
+  "title": "Pawn races and the square",
+  "hook": "Can your king catch that pawn? Count it, don't guess.",
+  "band": 2,
+  "icon": "P",
+  "minutes": 5,
+  "leaks": ["pawn-race", "endgame"],
+  "themes": ["pawnEndgame", "advancedPawn"],
+  "steps": [
+    { "kind": "explain", "fen": "8/k7/8/7p/8/1K6/P7/8 w - - 0 1",
+      "text": "When a pawn runs for its last rank, you don't need to count moves. Draw a square: from the pawn to its queening square (h5 to h1), then the same distance sideways (to d5 and d1). If your king can step inside that square on its move, it catches the pawn. Here White's king on b3 can't reach the d-file in one move, so the pawn gets through.",
+      "arrows": ["h5h1r"], "marks": ["d5", "d1", "h1!"] },
+    { "kind": "try", "fen": "8/k7/8/7p/8/2K5/P7/8 w - - 0 1",
+      "text": "Same idea, but White's king is one square closer. White to move. Stop the pawn.",
+      "moves": ["Kd4"], "accept": ["Kd3", "Kd2"],
+      "hint": "Draw the square from h5 to h1 and across to the d-file. Can your king step into it?",
+      "why": "Any king move to the d-file steps into the pawn's square, and the king catches it. Racing with your own a-pawn loses: their king on a7 stops yours, and theirs runs home." },
+    { "kind": "explain", "fen": "7K/8/k1P5/7p/8/8/8/8 w - - 0 1",
+      "text": "Sometimes a king can chase two things at once. White's king on h8 looks hopeless: it's outside the square of the h-pawn, and Black's king is about to take the c-pawn. But a king walking along a diagonal gets closer to both targets at the same time.",
+      "arrows": ["h8g7b", "g7f6b", "f6e5b"] },
+    { "kind": "try",
+      "text": "White to move and draw. This is a famous study from 1921.",
+      "moves": ["Kg7"],
+      "hint": "Head towards the h-pawn and towards your own pawn with the same move.",
+      "why": "Kg7! chases the h-pawn and heads for c7 at the same time. If Black runs with the h-pawn, White's king takes c7's side and makes a queen too; if Black takes the c-pawn, White's king catches the h-pawn. Every other move loses." },
+    { "kind": "recap", "text": "In pawn endings, before every king move, draw the square of each enemy passed pawn and stay inside it. Before you race, count: whoever queens first, and whether the new queen arrives with check, decides it." }
+  ]
+}
