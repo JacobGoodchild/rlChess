@@ -1,0 +1,222 @@
+@page "/inside"
+@using RlChess.Players
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject AppState State
+@inject PuzzleBank Puzzles
+
+<PageTitle>Inside the engine · rlChess</PageTitle>
+
+<TopBar />
+
+<main class="inside-page">
+    <div class="page-head">
+        <div>
+            <h1>Inside the engine</h1>
+            <p class="intro">Watch a bot think. Every circle is a position it imagined, every branch a move. Green is good for White, red is good for Black.
+                Drag and scroll to look around, click a circle to see it on the board.</p>
+        </div>
+    </div>
+
+    <section class="panel inside-setup">
+        <label class="field">
+            <span>Position</span>
+            <select value="@_source" @onchange="OnSource">
+                @foreach (var p in Presets)
+                {
+                    <option value="@p.Id">@p.Name</option>
+                }
+                @if (State.Play is not null)
+                {
+                    <option value="game">Your current game</option>
+                }
+                <option value="puzzle">A random puzzle</option>
+                <option value="fen">Your own (FEN)…</option>
+            </select>
+        </label>
+        @if (_source == "fen")
+        {
+            <label class="field">
+                <span>FEN</span>
+                <input class="text-input fen-input" @bind="_fen" @bind:event="oninput" placeholder="rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1" />
+            </label>
+        }
+        <label class="field">
+            <span>Bot</span>
+            <select value="@_botId" @onchange="OnBot">
+                @foreach (var e in Bots)
+                {
+                    bool ok = Viewable(e);
+                    <option value="@e.Id" disabled="@(!ok)">@e.FullName@(ok ? "" : " (can't be viewed yet)")</option>
+                }
+            </select>
+        </label>
+        <div class="field">
+            <span>How deep</span>
+            <div class="chips-row">
+                @for (int d = 1; d <= MaxDepth; d++)
+                {
+                    int depth = d;
+                    <button class="chip @(depth == _depth ? "chosen" : "")" title="@DepthTitle(depth)" @onclick="() => _depth = depth">@depth</button>
+                }
+            </div>
+        </div>
+        <button class="btn primary big go" disabled="@_busy" @onclick="Run">@(_busy ? "Thinking…" : "Watch it think")</button>
+        <div class="inside-status @(_error ? "error" : "")" style="flex-basis: 100%">@_status</div>
+    </section>
+
+    <div class="st-host" @ref="_host"></div>
+
+    <p class="st-help"><b>How to read it.</b> Numbers are in pawns from White's side: <b>+3</b> means White is about three pawns ahead, <b>−2</b> means Black is two ahead,
+        <b>M2</b> means checkmate in 2. The bot only counts material, so most quiet moves score 0. A red ✂ means the bot stopped looking at a branch
+        because it already knew it wouldn't pick it (this is called alpha-beta pruning). The gold path at the end is the line it expects.</p>
+</main>
+
+@code {
+    private sealed record Preset(string Id, string Name, string Fen);
+
+    // Small positions make readable trees: each has one clear idea the bot finds at depth 3.
+    private static readonly Preset[] Presets =
+    [
+        new("fork", "Knight fork", "4N3/7k/4Kp2/7r/5P2/8/8/8 w - - 0 72"),
+        new("free", "A free rook", "1k6/p1p5/P2p4/3P4/1PK2r1p/4P3/8/4B3 w - - 0 58"),
+        new("skewer", "Skewer the queen", "5Q2/7K/8/8/4p2P/3k2q1/8/8 w - - 2 54"),
+        new("mate2", "Mate in 2", "6rk/1Q3Kp1/5p2/8/P4r2/8/8/8 w - - 0 69"),
+        new("start", "Starting position", Position.StartFen),
+        new("italian", "Italian game (bigger tree)", "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"),
+    ];
+
+    private const int MaxDepth = 4;
+    private const int NodeLimit = 300_000;
+
+    private static IEnumerable<PlayerRegistry.Entry> Bots => PlayerRegistry.OwnBots.Where(e => e.Category == PlayerCategory.Computer);
+
+    private ElementReference _host;
+    private IJSObjectReference? _module, _viewer;
+    private string _source = "fork", _fen = "", _botId = "minimax", _status = "";
+    private int _depth = 3;
+    private bool _busy, _error, _ranOnce;
+
+    private static readonly Dictionary<string, bool> _viewable = new();
+
+    private static bool Viewable(PlayerRegistry.Entry e)
+    {
+        if (!_viewable.TryGetValue(e.Id, out var ok))
+        {
+            try { ok = e.CreatePlayer() is ISearchRecordable; } catch { ok = false; }
+            _viewable[e.Id] = ok;
+        }
+        return ok;
+    }
+
+    private static string DepthTitle(int d) => d switch
+    {
+        1 => "Just its own move",
+        2 => "Its move and the reply",
+        3 => "Three moves deep: where shortcuts (pruning) start",
+        _ => "Four moves deep: big trees, shown as a summary",
+    };
+
+    protected override void OnInitialized()
+    {
+        if (!Bots.Any(e => e.Id == _botId && Viewable(e))) _botId = Bots.FirstOrDefault(Viewable)?.Id ?? "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if (first && !_ranOnce)
+        {
+            _ranOnce = true;
+            await Run();
+        }
+    }
+
+    private void OnSource(ChangeEventArgs e)
+    {
+        _source = e.Value?.ToString() ?? "fork";
+        if (_source == "fen" && _fen.Length == 0) _fen = CurrentFen() ?? Position.StartFen;
+    }
+
+    private void OnBot(ChangeEventArgs e) => _botId = e.Value?.ToString() ?? _botId;
+
+    private string? CurrentFen() => State.Play?.Game.Position.ToFen();
+
+    private async Task<(Position? pos, string label)> PickPosition()
+    {
+        switch (_source)
+        {
+            case "game":
+                return CurrentFen() is { } f ? (Position.FromFen(f), "your current game") : (null, "");
+            case "fen":
+                try { return (Position.FromFen(_fen.Trim()), "your position"); }
+                catch (Exception ex) { _status = "That FEN didn't work: " + ex.Message; return (null, ""); }
+            case "puzzle":
+                var all = await Puzzles.LoadAsync();
+                var pool = all.Where(p => p.Rating < 1500 && p.Moves.Count <= 4).ToList();
+                if (pool.Count == 0) { _status = "Couldn't load the puzzles."; return (null, ""); }
+                var pz = pool[Random.Shared.Next(pool.Count)];
+                return (pz.Start(), $"puzzle {pz.Id} (rated {pz.Rating}, {string.Join(", ", pz.Themes.Take(2).Select(Puzzle.ThemeName))})");
+            default:
+                var preset = Presets.FirstOrDefault(p => p.Id == _source) ?? Presets[0];
+                return (Position.FromFen(preset.Fen), preset.Name.ToLowerInvariant());
+        }
+    }
+
+    private async Task Run()
+    {
+        if (_busy) return;
+        _error = false;
+        var entry = PlayerRegistry.Find(_botId);
+        if (entry is null || !Viewable(entry)) { _status = "This bot can't be viewed yet."; _error = true; return; }
+
+        var (pos, label) = await PickPosition();
+        if (pos is null) { _error = true; StateHasChanged(); return; }
+        if (!pos.HasLegalMoves()) { _status = "The game is over in that position: there's nothing to think about."; _error = true; return; }
+
+        _busy = true;
+        _status = $"{entry.FullName} is thinking about {label}…";
+        StateHasChanged();
+        await Task.Delay(40); // let the page show "Thinking…" (the search itself runs on the page's only thread)
+
+        string? json = null;
+        try
+        {
+            var trace = new SearchTrace(NodeLimit);
+            var player = entry.CreatePlayer(_depth);
+            ((ISearchRecordable)player).Recorder = trace;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            player.ChooseMove(pos.Clone());
+            sw.Stop();
+            json = trace.ToJson(entry.FullName, _depth, sw.Elapsed.TotalMilliseconds, maxNodes: 40_000);
+            _status = $"{entry.FullName} looked at {trace.Nodes.Count - 1:N0} positions in {sw.Elapsed.TotalSeconds:0.0} s, from {label}.";
+        }
+        catch (SearchTooBigException)
+        {
+            _status = $"That search is too big to show (over {NodeLimit:N0} positions). Try a smaller depth.";
+            _error = true;
+        }
+        catch (Exception ex)
+        {
+            _status = "Something went wrong: " + ex.Message;
+            _error = true;
+            Console.WriteLine(ex);
+        }
+        _busy = false;
+        StateHasChanged();
+
+        if (json is null) return;
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/searchtree.js?v=1");
+        if (_viewer is null) _viewer = await _module.InvokeAsync<IJSObjectReference>("mount", _host, json);
+        else await _viewer.InvokeVoidAsync("load", json);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_viewer is not null) { await _viewer.InvokeVoidAsync("dispose"); await _viewer.DisposeAsync(); }
+            if (_module is not null) await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

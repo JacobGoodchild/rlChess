@@ -397,3 +397,40 @@ browser the background build of 188 games is ~7.6 s and the page opens in ~2 s (
 - More Strong club / Expert content ( bishop vs knight, minority attack, calculation drills).
 - Lessons for opening slips (a short one per common opening family the player actually plays).
 - A "review my lesson mistakes" queue, using the same spaced repetition as mistake puzzles.
+
+## Session 11 (8 Dec 2026): "Inside the engine" search tree viewer
+
+**What:** `/inside` (nav "Inside"): pick a position (presets, your current game, a random puzzle, or a FEN), a bot and a
+depth (1–4), and the page runs the real search in the browser and acts it out as an animated tree.
+
+- **Recorder** (`src/RlChess.Engine/Players/SearchRecorder.cs`): `ISearchRecorder` (`Begin`, `Enter(move, alpha, beta)`,
+  `Leave(score)`, `Cut(alpha, beta)`, `Chose(move)`), `ISearchRecordable` (a bot with a `Recorder` property) and
+  `SearchTrace` (records the tree with a sequence number per event, SAN, ply, skipped moves at cut-offs, game-over
+  flags, subtree sizes; `ToJson` writes it compactly, breadth first up to a node budget, **always including the expected
+  line**). Throws `SearchTooBigException` past its node limit (the page uses 300k) so a runaway search stops.
+- **Minimax hook:** 8 lines in `Bots/Minimax/MinimaxPlayer.cs`, each marked `// [search viewer]` (Begin/Enter/Leave in the
+  root loop, Enter/Leave/Cut in `Minimax`, Chose before returning). All `Recorder?.…`, so with no recorder nothing
+  changes: tests check the scores are identical with and without, `bench minimax:4` was 1.10 s before and 1.07–1.12 s
+  after. Frozen bots have no hook and show as "can't be viewed yet". To make another bot viewable, add the same lines.
+  That commit was pushed with `[skip ci]` so the bot-test workflow didn't add a fake ratings point for a no-op change.
+- **Viewer** (`wwwroot/js/searchtree.js` + `css/searchtree.css`, plain SVG, no libraries). Pipeline: `parse` → `story`
+  (which positions to draw: the expected line, two runner-up first moves, one refuted capture, up to 4 cut-off examples;
+  all first moves when there are ≤ 6) → `layout` (left to right, 232 px per ply, 66 px per row) → `buildSteps` (one tour
+  step per enter/score/cut of a drawn position, with durations and captions) → `render()` draws the search *as it was at
+  that sequence number*, so step back/scrub just re-render; CSS transitions do the motion. Everything not drawn becomes a
+  "+N more" bubble (click to open: its moves appear, each with its own bubble). Cut-offs are a red dashed stub "✂ N skipped"
+  with a falling piece. Camera: dives into the first move being explored, pulls back after each first move is scored,
+  fits the whole tree at the end (gold expected line). Drag / wheel / pinch / clicking a circle hands control to the user
+  ("Back to the tour" button). Hovering a circle previews its line on the board. Keys: space, ←, →.
+- **Scores:** pawns from White's side, rounded (`+4`, `−2`, `0`); mates `M2` / `−M1`, the mated position itself `#`
+  (mate distance worked out from the tree). Colour: grey at 0, pale → deep green/red by size (saturates at 9 pawns).
+- **Depth notes:** this Minimax searches each root move with a full window, so **no cut-offs happen at depth 2**; the
+  page defaults to depth 3 and says so at depth 2. Depth 4 on the Italian preset = 40k positions, ~2 s in the browser.
+- **Phone nav:** the page-link row now scrolls sideways on phones (it already overflowed: Editor was unreachable).
+- Local check: Playwright scripts in the scratchpad (laptop 1440×900 and iPhone 13), clicking the nav link because
+  http.server doesn't do deep links. A second `dotnet publish` sometimes leaves `#[.{fingerprint}]` unreplaced in
+  index.html: delete `src/RlChess.Web/obj/Release` and publish again.
+
+### Ideas next
+- Hooks for other bots (Greedy is one ply, so its tree would be a single fan).
+- A "story" pick for depth 4+ that favours big score swings deeper down, not just the top-level runner-ups.

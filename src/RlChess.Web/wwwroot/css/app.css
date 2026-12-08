@@ -801,8 +801,9 @@ svg .stroke { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap:
     .topbar-left { flex-wrap: wrap; row-gap: 0; }
     .topnav { position: absolute; right: 8px; top: 8px; }
     .topbar-left { width: 100%; }
-    .pages { order: 2; width: 100%; margin: 2px -10px 0; }
-    .pages a { padding: 6px 10px; font-size: 14px; }
+    .pages { order: 2; width: calc(100% + 20px); margin: 2px -10px 0; overflow-x: auto; scrollbar-width: none; }
+    .pages::-webkit-scrollbar { display: none; }
+    .pages a { padding: 6px 10px; font-size: 14px; flex: none; }
     .topnav .gh { display: none; }
 }
 
