@@ -3,13 +3,16 @@ using RlChess.Engine.Players;
 
 namespace RlChess.Players.Bots.Minimax;
 
-public class MinimaxPlayer : IPlayer
+public class MinimaxPlayer : IPlayer, ISearchRecordable
 {
     private readonly Random _random;
 
     
     public int Depth { get; set; }
     public string Name { get; set; } = "Minimax";
+
+    // [search viewer] Optional: the "Inside the engine" page attaches a recorder. Null = no effect.
+    public ISearchRecorder? Recorder { get; set; }
     
     public MinimaxPlayer(int depth)
     {
@@ -117,11 +120,13 @@ public class MinimaxPlayer : IPlayer
 
         foreach (Move move in sorted)
         {
+            Recorder?.Enter(move, alpha, beta); // [search viewer]
             position.MakeMove(move);
 
             score = Minimax(position, depth - 1,  alpha, beta);
 
             position.UndoMove();
+            Recorder?.Leave(score); // [search viewer]
 
             if (sideToMove == Color.White)
             {
@@ -135,6 +140,7 @@ public class MinimaxPlayer : IPlayer
 
                     if (alpha >= beta) //break if black has something better
                     {
+                        Recorder?.Cut(alpha, beta); // [search viewer]
                         break;
                     }
                 }
@@ -149,6 +155,7 @@ public class MinimaxPlayer : IPlayer
 
                     if (alpha >= beta) //break if white has something better
                     {
+                        Recorder?.Cut(alpha, beta); // [search viewer]
                         break;
                     }
                 }
@@ -175,10 +182,13 @@ public class MinimaxPlayer : IPlayer
             bestScore = int.MaxValue;
         }
 
+        Recorder?.Begin(position); // [search viewer]
+
         foreach (Move move in moves)
         {
             int score = 0;
             
+            Recorder?.Enter(move, int.MinValue, int.MaxValue); // [search viewer]
             position.MakeMove(move);
             
             if (position.IsCheckmate) //check for checkmate
@@ -200,6 +210,7 @@ public class MinimaxPlayer : IPlayer
             {
                 score = Minimax(position, Depth - 1, int.MinValue, int.MaxValue);
             }
+            Recorder?.Leave(score); // [search viewer]
             
             //now add equal move to list or clear the list and add the better move
             
@@ -235,7 +246,9 @@ public class MinimaxPlayer : IPlayer
             position.UndoMove();
         }
         
-        return bestMoves[_random.Next(0, bestMoves.Count)];
+        Move chosen = bestMoves[_random.Next(0, bestMoves.Count)];
+        Recorder?.Chose(chosen); // [search viewer]
+        return chosen;
         
     }
 }
